@@ -1,0 +1,53 @@
+{
+  "timestamp_utc": "2026-12-14T19:21:54.671046+00:00",
+  "python_version": "3.14.7",
+  "library_versions": {
+    "numpy": "2.5.4",
+    "pandas": "2.3.3",
+    "matplotlib": "3.11.2"
+  },
+  "random_seeds": {
+    "gbdt_seed": 42,
+    "cold_start_seeds": [
+      7,
+      21,
+      42,
+      100,
+      2026
+    ],
+    "permutation_importance_seed": 42
+  },
+  "model_config": {
+    "model_class": "HybridRateModel",
+    "ridge_alpha": 15.0,
+    "ridge_huber_delta": 0.18,
+    "ridge_n_iters": 15,
+    "outlier_bounds": [
+      0.7,
+      1.4
+    ],
+    "eval_clean_rpm_bounds": [
+      1.15,
+      4.1
+    ],
+    "gbdt_params": {
+      "n_estimators": 140,
+      "learning_rate": 0.05,
+      "max_depth": 4,
+      "min_samples_leaf": 45,
+      "l2_reg": 25.0,
+      "max_bins": 64,
+      "huber_delta": 0.18,
+      "col_subsample": 0.75,
+      "row_subsample": 0.85,
+      "seed": 42
+    }
+  },
+  "dataset_sha256": {
+    "data/train_test.csv": "892980fd20bac7ac0ca4ec31d3981fca48d52dec88e4f02642ab955f1efb40fe",
+    "data/validation.csv": "f6cdc7c367b397b90b319fc7ad30fd0e1893fd6a714816dda54c303b0fe71151",
+    "data/validation_predictions_template.csv": "79de15adabcf807b8636b9b47ebe964d451fbcb343056c44a2c4b54a219891c6",
+    "data/december_chart_inputs.csv": "ff8fd61f7e7b908d40b385f2009d9dc877412637bbc842d0995c098a62909619",
+    "validation_predictions.csv": "ef72128b79ab6c9b5b2a2f6a4827073aed8045ac44cb91f62d46f422364c9321"
+  }
+}

@@ -31,6 +31,121 @@
       "San Diego"
     ]
   },
+  "rolling_model_selection": {
+    "selection_criterion": "lowest mean rolling monthly MAE (All)",
+    "selected_model": "HistGBDT",
+    "rolling_monthly_means": [
+      {
+        "model": "HistGBDT",
+        "mae_all": 109.51683004960009,
+        "rmse_all": 628.4763956882086,
+        "mae_clean": 55.98657064833718,
+        "rmse_clean": 88.11371064438441
+      },
+      {
+        "model": "Hybrid",
+        "mae_all": 125.25167824343788,
+        "rmse_all": 629.0410856635623,
+        "mae_clean": 71.97860861169897,
+        "rmse_clean": 105.42558505162671
+      },
+      {
+        "model": "Ridge",
+        "mae_all": 131.6887132984444,
+        "rmse_all": 630.2096955012798,
+        "mae_clean": 78.50765967700391,
+        "rmse_clean": 113.53716379006846
+      }
+    ],
+    "fold_winners": [
+      {
+        "fold": "Aug",
+        "model": "HistGBDT",
+        "mae_all": 93.61469010426624,
+        "mae_clean": 43.70381879222737
+      },
+      {
+        "fold": "Jul",
+        "model": "HistGBDT",
+        "mae_all": 100.72221914189286,
+        "mae_clean": 46.59453806338245
+      },
+      {
+        "fold": "Oct",
+        "model": "Hybrid",
+        "mae_all": 120.2444391093147,
+        "mae_clean": 60.987545537514684
+      },
+      {
+        "fold": "Sep",
+        "model": "Hybrid",
+        "mae_all": 90.02099452387044,
+        "mae_clean": 38.69667720132717
+      }
+    ]
+  },
+  "outlier_sensitivity": [
+    {
+      "threshold": "No filtering",
+      "n_excluded": 0,
+      "pct_excluded": 0.0,
+      "mae_all": 94.23280347708669,
+      "rmse_all": 630.4263620479948,
+      "r2_all": 0.829340741509822,
+      "mae_clean": 38.68504330940141,
+      "rmse_clean": 75.56657942052209,
+      "mape_clean": 1.6411077014671371,
+      "r2_clean": 0.996987011516432
+    },
+    {
+      "threshold": "[0.50, 2.00]",
+      "n_excluded": 533,
+      "pct_excluded": 1.3852431322608312,
+      "mae_all": 94.03296903216687,
+      "rmse_all": 630.2730394703567,
+      "r2_all": 0.8294237416416346,
+      "mae_clean": 38.48422111189838,
+      "rmse_clean": 75.46233148857605,
+      "mape_clean": 1.6301199431942723,
+      "r2_clean": 0.9969953189233268
+    },
+    {
+      "threshold": "[0.70, 1.40]",
+      "n_excluded": 533,
+      "pct_excluded": 1.3852431322608312,
+      "mae_all": 94.03296903216687,
+      "rmse_all": 630.2730394703567,
+      "r2_all": 0.8294237416416346,
+      "mae_clean": 38.48422111189838,
+      "rmse_clean": 75.46233148857605,
+      "mape_clean": 1.6301199431942723,
+      "r2_clean": 0.9969953189233268
+    },
+    {
+      "threshold": "[0.80, 1.25]",
+      "n_excluded": 533,
+      "pct_excluded": 1.3852431322608312,
+      "mae_all": 94.03296903216687,
+      "rmse_all": 630.2730394703567,
+      "r2_all": 0.8294237416416346,
+      "mae_clean": 38.48422111189838,
+      "rmse_clean": 75.46233148857605,
+      "mape_clean": 1.6301199431942723,
+      "r2_clean": 0.9969953189233268
+    },
+    {
+      "threshold": "[0.85, 1.18]",
+      "n_excluded": 533,
+      "pct_excluded": 1.3852431322608312,
+      "mae_all": 94.03296903216687,
+      "rmse_all": 630.2730394703567,
+      "r2_all": 0.8294237416416346,
+      "mae_clean": 38.48422111189838,
+      "rmse_clean": 75.46233148857605,
+      "mape_clean": 1.6301199431942723,
+      "r2_clean": 0.9969953189233268
+    }
+  ],
   "cold_start": {
     "unseen_cities": [
       "Columbia",
@@ -42,6 +157,30 @@
       "San Antonio",
       "Tampa"
     ],
+    "held_out_city_obs": {
+      "Columbia": 401,
+      "Louisville": 144,
+      "Lubbock": 314,
+      "Mobile": 449,
+      "Providence": 170,
+      "Salt Lake City": 141,
+      "San Antonio": 385,
+      "Tampa": 225
+    },
+    "seen_all": {
+      "n_obs": 7407,
+      "mae": 96.97758485195604,
+      "rmse": 637.9231371958808,
+      "mape": 4.212262584954882,
+      "r2": 0.8329383526936402
+    },
+    "unseen_all": {
+      "n_obs": 2116,
+      "mae": 89.28908783825452,
+      "rmse": 604.756895512409,
+      "mape": 4.105562297815055,
+      "r2": 0.8125085494696127
+    },
     "seen_clean": {
       "n_obs": 7294,
       "mae": 39.973173548047775,
@@ -107,6 +246,9 @@
         2026
       ],
       "n_distinct_cities_tested": 28,
+      "min_city_val_obs": 124,
+      "mean_unseen_mae_all": 97.27470732219567,
+      "std_unseen_mae_all": 10.061416260172436,
       "mean_unseen_mae_clean": 40.71011161803129,
       "std_unseen_mae_clean": 1.4829385151666525,
       "worst_unseen_mae_clean": 42.5990106155719,
@@ -124,10 +266,12 @@
             "San Antonio",
             "Tampa"
           ],
+          "min_city_val_obs": 141,
+          "seen_mae_all": 96.97758485195604,
+          "unseen_mae_all": 89.28908783825452,
           "seen_mae_clean": 39.973173548047775,
           "unseen_mae_clean": 38.890671322304904,
           "unseen_mape_clean": 1.6960787744237493,
-          "unseen_mae_all": 89.28908783825452,
           "n_unseen_clean": 2086
         },
         {
@@ -142,10 +286,12 @@
             "New York",
             "Oklahoma City"
           ],
+          "min_city_val_obs": 217,
+          "seen_mae_all": 89.50400943246841,
+          "unseen_mae_all": 109.82042737605376,
           "seen_mae_clean": 38.22109887061418,
           "unseen_mae_clean": 42.5990106155719,
           "unseen_mape_clean": 1.7016934175279455,
-          "unseen_mae_all": 109.82042737605376,
           "n_unseen_clean": 2510
         },
         {
@@ -160,10 +306,12 @@
             "Tulsa",
             "Washington"
           ],
+          "min_city_val_obs": 124,
+          "seen_mae_all": 93.06039472804011,
+          "unseen_mae_all": 99.1363515214661,
           "seen_mae_clean": 38.00199188928571,
           "unseen_mae_clean": 42.23102291733112,
           "unseen_mape_clean": 1.6474073437219503,
-          "unseen_mae_all": 99.1363515214661,
           "n_unseen_clean": 2478
         },
         {
@@ -178,10 +326,12 @@
             "New Orleans",
             "Providence"
           ],
+          "min_city_val_obs": 140,
+          "seen_mae_all": 100.24191480162567,
+          "unseen_mae_all": 82.64214168473303,
           "seen_mae_clean": 41.90130505463754,
           "unseen_mae_clean": 39.39558990798758,
           "unseen_mape_clean": 1.7839421469892578,
-          "unseen_mae_all": 82.64214168473303,
           "n_unseen_clean": 1760
         },
         {
@@ -196,10 +346,12 @@
             "Memphis",
             "Providence"
           ],
+          "min_city_val_obs": 170,
+          "seen_mae_all": 90.6412312553685,
+          "unseen_mae_all": 105.48552819047092,
           "seen_mae_clean": 38.05000825093535,
           "unseen_mae_clean": 40.43426332696098,
           "unseen_mape_clean": 1.657376833177751,
-          "unseen_mae_all": 105.48552819047092,
           "n_unseen_clean": 2224
         }
       ]

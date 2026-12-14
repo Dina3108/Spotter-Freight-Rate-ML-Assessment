@@ -1,6 +1,5 @@
 from pathlib import Path
 import json
-import shutil
 import textwrap
 import matplotlib
 
@@ -26,7 +25,7 @@ def _add_header(fig, title, subtitle):
     fig.add_artist(plt.Line2D([0.06, 0.94], [0.914, 0.914], color="#D0DCE0", linewidth=1.0, transform=fig.transFigure))
 
 
-def _style_table(ax, cell_text, col_labels, col_widths, font_size=7.9, row_scale=1.42):
+def _style_table(ax, cell_text, col_labels, col_widths, font_size=7.8, row_scale=1.38):
     ax.axis("off")
     tbl = ax.table(
         cellText=cell_text,
@@ -50,14 +49,15 @@ def _style_table(ax, cell_text, col_labels, col_widths, font_size=7.9, row_scale
 def build_pdf(base_dir):
     root = Path(base_dir)
     reports_dir = root / "reports"
-    reports_dir.mkdir(parents=True, exist_ok=True)
-
     summary = json.loads((reports_dir / "run_summary.json").read_text(encoding="utf-8"))
     cv_df = pd.read_csv(reports_dir / "temporal_cv_metrics.csv")
     abl_df = pd.read_csv(reports_dir / "ablation_metrics.csv")
+    out_df = pd.read_csv(reports_dir / "outlier_sensitivity.csv")
 
-    pdf_path = reports_dir / "Freight_Rate_Assessment_Report.pdf"
-    root_pdf = root / "Freight_Rate_Assessment_Report.pdf"
+    pdf_path = root / "Freight_Rate_Assessment_Report.pdf"
+    dup_pdf = reports_dir / "Freight_Rate_Assessment_Report.pdf"
+    if dup_pdf.exists():
+        dup_pdf.unlink()
 
     with PdfPages(pdf_path) as pdf:
         fig1 = _new_page()
@@ -67,18 +67,18 @@ def build_pdf(base_dir):
             "Train/Test Validation & Split Approach | Fixed December 2025 Forecast Chart",
         )
 
-        fig1.text(0.06, 0.888, "1. Approach to Validate Train/Test Data and Split", fontsize=11.5, fontweight="bold", color="#064A56")
+        fig1.text(0.06, 0.888, "1. Approach to Validate Train/Test Data and Split", fontsize=11.4, fontweight="bold", color="#064A56")
         bullets = [
-            "• Strict forward-in-time split (zero leakage): train_test.csv spans Jan 1 – Oct 31, 2025 (48,000 loads) and validation.csv spans Nov 1 – Dec 31, 2025 (12,000 loads). All CV lookups (city coords, daily market medians, outlier rules) fit solely on prior training data.",
-            "• Expanding-window CV + 2-month holdout: Evaluated on Jul, Aug, Sep, Oct folds and a Sep–Oct holdout matching the 2-month Nov–Dec horizon. Primary metrics cover all loads; secondary clean metrics use model-independent RPM bounds [1.15, 4.10] $/mi.",
-            "• Regime qualification & inference inputs: HistGBDT leads single-month Jul/Aug folds, while Hybrid leads the 2-month Sep–Oct horizon ($38.39 clean / $93.94 all). At inference, market_index is an observed exogenous input; missing values use daily medians.",
+            "• Strict temporal separation of preprocessing & training: train_test.csv spans Jan 1 – Oct 31, 2025 (48,000 loads) and validation.csv spans Nov 1 – Dec 31, 2025 (12,000 loads). All fitted preprocessing (medians, outlier thresholds) and models train strictly on prior dates.",
+            "• Primary All-Observation evaluation & secondary domain clean slice: All-load metrics (MAE, RMSE, R2) are primary. Secondary clean metrics use an independent RPM band [1.15, 4.10] $/mi (1st–99th pct clean freight is $1.67–$3.18/mi; corrupted anomalies sit at $0.33–$0.99 and $5.00–$14.13/mi).",
+            "• Rolling model selection & inference inputs: HistGBDT leads shorter Jul/Aug folds (6–7 mo train, 4-fold mean $109.52), while Hybrid wins both recent Sep ($90.02) and Oct ($120.24) folds and the 2-month Sep–Oct horizon ($93.94 all). At inference, market_index and coords are observed exogenous inputs.",
         ]
         y = 0.866
         for b in bullets:
             wrapped = textwrap.fill(b, width=98, subsequent_indent="  ")
             n_lines = wrapped.count("\n") + 1
-            fig1.text(0.07, y, wrapped, fontsize=8.3, color="#223136", va="top")
-            y -= 0.015 * n_lines + 0.007
+            fig1.text(0.07, y, wrapped, fontsize=8.2, color="#223136", va="top")
+            y -= 0.0148 * n_lines + 0.006
 
         hyb_folds = cv_df[cv_df["model"] == "Hybrid"].copy()
         fold_purposes = {
@@ -96,9 +96,9 @@ def build_pdf(base_dir):
                 f"{int(r['n_obs_all']):,}",
                 f"${r['mae_all']:.2f}",
                 f"${r['rmse_all']:.2f}",
+                f"{r['r2_all']:.4f}",
                 f"${r['mae_clean']:.2f}",
                 f"{r['mape_clean']:.2f}%",
-                f"{r['r2_clean']:.4f}",
             ])
         val_s = summary["validation_summary"]
         fold_rows.append([
@@ -111,28 +111,28 @@ def build_pdf(base_dir):
             "—",
             "—",
         ])
-        ax_f = fig1.add_axes([0.06, 0.475, 0.88, 0.175])
+        ax_f = fig1.add_axes([0.06, 0.472, 0.88, 0.175])
         _style_table(
             ax_f,
             fold_rows,
-            ["Hybrid Fold", "Purpose", "n (All)", "MAE (All)", "RMSE (All)", "MAE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
-            [0.16, 0.19, 0.09, 0.115, 0.115, 0.115, 0.115, 0.10],
+            ["Hybrid Fold", "Purpose", "n (All)", "MAE (All)", "RMSE (All)", "R2 (All)", "MAE (Clean)", "MAPE (Clean)"],
+            [0.155, 0.18, 0.09, 0.115, 0.115, 0.10, 0.12, 0.125],
             font_size=7.3,
             row_scale=1.42,
         )
 
-        fig1.text(0.06, 0.435, "2. Fixed December 2025 Prediction Chart (score.py)", fontsize=11.5, fontweight="bold", color="#064A56")
-        ax_dec = fig1.add_axes([0.05, 0.095, 0.90, 0.315])
+        fig1.text(0.06, 0.432, "2. Fixed December 2025 Prediction Chart (score.py)", fontsize=11.4, fontweight="bold", color="#064A56")
+        ax_dec = fig1.add_axes([0.05, 0.092, 0.90, 0.315])
         ax_dec.imshow(mpimg.imread(root / "scorer_results" / "candidate_december.png"))
         ax_dec.axis("off")
 
         dec_s = summary["december_summary"]
         fig1.text(
             0.06,
-            0.068,
+            0.065,
             f"Generated by score.py from data/december_chart_inputs.csv (31 daily predictions: min ${dec_s['min']:.2f}, "
             f"median ${dec_s['median']:.2f}, max ${dec_s['max']:.2f}).",
-            fontsize=8.4,
+            fontsize=8.3,
             color="#455A60",
             va="top",
         )
@@ -142,33 +142,33 @@ def build_pdf(base_dir):
         fig2 = _new_page()
         _add_header(
             fig2,
-            "Baselines, Feature Ablation, Geo Analysis & Data-Quality Audit",
-            "Experimental evidence backing feature engineering, multi-seed cold-start generalization, and cleaning",
+            "Baselines, Feature Ablation, Geo Analysis & Outlier Sensitivity",
+            "Experimental evidence backing feature engineering, multi-seed cold-start stability, and outlier thresholds",
         )
 
-        fig2.text(0.06, 0.888, "3. Baseline & Model Comparison (Sep–Oct Holdout, n = 9,523 all / 9,380 clean)", fontsize=10.8, fontweight="bold", color="#064A56")
+        fig2.text(0.06, 0.892, "3. Baseline & Rolling Selection Comparison (Sep–Oct Holdout, n = 9,523 all / 9,380 clean)", fontsize=10.3, fontweight="bold", color="#064A56")
         base_rows = []
         for _, r in cv_df[cv_df["fold"] == "Sep-Oct Holdout"].iterrows():
             base_rows.append([
                 r["model"],
                 f"${r['mae_all']:.2f}",
                 f"${r['rmse_all']:.2f}",
+                f"{r['r2_all']:.4f}",
                 f"${r['mae_clean']:.2f}",
                 f"${r['rmse_clean']:.2f}",
                 f"{r['mape_clean']:.2f}%",
-                f"{r['r2_clean']:.4f}",
             ])
-        ax_b = fig2.add_axes([0.06, 0.722, 0.88, 0.152])
+        ax_b = fig2.add_axes([0.06, 0.752, 0.88, 0.130])
         _style_table(
             ax_b,
             base_rows,
-            ["Model", "MAE (All)", "RMSE (All)", "MAE (Clean)", "RMSE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
-            [0.16, 0.13, 0.13, 0.14, 0.14, 0.15, 0.15],
-            font_size=7.9,
-            row_scale=1.38,
+            ["Model", "MAE (All)", "RMSE (All)", "R2 (All)", "MAE (Clean)", "RMSE (Clean)", "MAPE (Clean)"],
+            [0.16, 0.13, 0.14, 0.12, 0.15, 0.15, 0.15],
+            font_size=7.6,
+            row_scale=1.32,
         )
 
-        fig2.text(0.06, 0.692, "4. Feature Ablation Study (Sep–Oct Holdout)", fontsize=10.8, fontweight="bold", color="#064A56")
+        fig2.text(0.06, 0.725, "4. Feature Ablation Study (Sep–Oct Holdout)", fontsize=10.3, fontweight="bold", color="#064A56")
         abl_rows = []
         for _, r in abl_df.iterrows():
             abl_rows.append([
@@ -180,23 +180,45 @@ def build_pdf(base_dir):
                 f"{r['mape_clean']:.2f}%",
                 f"{r['r2_clean']:.4f}",
             ])
-        ax_a = fig2.add_axes([0.06, 0.530, 0.88, 0.152])
+        ax_a = fig2.add_axes([0.06, 0.585, 0.88, 0.130])
         _style_table(
             ax_a,
             abl_rows,
             ["Experiment", "Features", "MAE (All)", "MAE (Clean)", "RMSE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
             [0.39, 0.09, 0.10, 0.10, 0.11, 0.11, 0.10],
-            font_size=7.6,
-            row_scale=1.38,
+            font_size=7.4,
+            row_scale=1.32,
+        )
+
+        fig2.text(0.06, 0.558, "5. Outlier-Filter Ratio Sensitivity (Sep–Oct Holdout)", fontsize=10.3, fontweight="bold", color="#064A56")
+        out_rows = []
+        for _, r in out_df.iterrows():
+            out_rows.append([
+                r["threshold"],
+                f"{int(r['n_excluded'])} ({r['pct_excluded']:.2f}%)",
+                f"${r['mae_all']:.2f}",
+                f"${r['rmse_all']:.2f}",
+                f"${r['mae_clean']:.2f}",
+                f"{r['mape_clean']:.2f}%",
+                f"{r['r2_clean']:.4f}",
+            ])
+        ax_o = fig2.add_axes([0.06, 0.418, 0.88, 0.130])
+        _style_table(
+            ax_o,
+            out_rows,
+            ["Pilot Ratio Band", "Train Excluded", "MAE (All)", "RMSE (All)", "MAE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
+            [0.18, 0.18, 0.12, 0.13, 0.13, 0.13, 0.13],
+            font_size=7.4,
+            row_scale=1.32,
         )
 
         cs = summary["cold_start"]
         ms = cs["multi_seed"]
         fig2.text(
             0.06,
-            0.500,
-            f"5. Geo & Segment Error Analysis (5-Seed Unseen MAE: ${ms['mean_unseen_mae_clean']:.2f} ± ${ms['std_unseen_mae_clean']:.2f}, Worst: ${ms['worst_unseen_mae_clean']:.2f})",
-            fontsize=10.3,
+            0.390,
+            f"6. Geo & Segment Analysis (5 Seeds, 28 Cities, Min Obs {ms['min_city_val_obs']} | Unseen MAE: ${ms['mean_unseen_mae_clean']:.2f} ± ${ms['std_unseen_mae_clean']:.2f})",
+            fontsize=9.1,
             fontweight="bold",
             color="#064A56",
         )
@@ -213,34 +235,32 @@ def build_pdf(base_dir):
         for label, key in seg_defs:
             m = cs[key]
             seg_rows.append([label, f"{m['n_obs']:,}", f"${m['mae']:.2f}", f"${m['rmse']:.2f}", f"{m['mape']:.2f}%", f"{m['r2']:.4f}"])
-        ax_s = fig2.add_axes([0.06, 0.292, 0.88, 0.195])
+        ax_s = fig2.add_axes([0.06, 0.215, 0.88, 0.165])
         _style_table(
             ax_s,
             seg_rows,
             ["Evaluation Segment", "n (Clean)", "MAE", "RMSE", "MAPE", "R2"],
             [0.36, 0.12, 0.12, 0.13, 0.13, 0.14],
-            font_size=7.7,
-            row_scale=1.34,
+            font_size=7.4,
+            row_scale=1.24,
         )
 
-        fig2.text(0.06, 0.260, f"6. Data-Quality Audit (28 distinct cities tested across {len(ms['seeds'])} cold-start seeds)", fontsize=10.5, fontweight="bold", color="#064A56")
+        fig2.text(0.06, 0.192, "7. Data-Quality Audit & Business Justifications", fontsize=10.2, fontweight="bold", color="#064A56")
         dq = summary["data_quality"]
         dq_rows = [
-            ["Negative weights", f"Train: {dq['neg_weight_train']} ({dq['neg_weight_train_pct']:.2f}%) | Val: {dq['neg_weight_val']} ({dq['neg_weight_val_pct']:.2f}%)", "abs(weight) + sign indicator"],
-            ["Missing weights", f"Train: {dq['miss_weight_train']} ({dq['miss_weight_train_pct']:.2f}%) | Val: {dq['miss_weight_val']} ({dq['miss_weight_val_pct']:.2f}%)", "Train median + missing indicator"],
-            ["Missing market_index", f"Train: {dq['miss_mkt_train']} ({dq['miss_mkt_train_pct']:.2f}%) | Val: {dq['miss_mkt_val']} ({dq['miss_mkt_val_pct']:.2f}%)", "Train med (CV); obs daily med (infer)"],
-            ["quote_signal instability", f"Monthly corr range: {dq['quote_signal_corr_min']:+.2f} to {dq['quote_signal_corr_max']:+.2f}; flat in Nov–Dec", "Excluded from model inputs"],
-            ["Label outliers", f"Train pilot: {dq['label_outliers_train']} ({dq['label_outliers_train_pct']:.2f}%) | Eval clean: [1.15, 4.10] $/mi", "Filtered on train only; primary All reported"],
-            ["Unseen cities", f"{dq['train_cities']} train vs. {dq['val_cities']} val ({len(dq['unseen_cities'])} unseen)", "Continuous lat/lon + 8 US RBFs"],
+            ["Negative weights", f"Train: {dq['neg_weight_train']} ({dq['neg_weight_train_pct']:.2f}%) | Val: {dq['neg_weight_val']} ({dq['neg_weight_val_pct']:.2f}%)", "abs(weight) + w_neg flag (mirrors [5k, 47.5k] lb sign flip)"],
+            ["Missing weights / mkt", f"Wt miss: {dq['miss_weight_train']}/{dq['miss_weight_val']} | Mkt miss: {dq['miss_mkt_train']}/{dq['miss_mkt_val']}", "Train median + flags; daily med mkt (CV train-only)"],
+            ["quote_signal trap", f"Monthly corr range: {dq['quote_signal_corr_min']:+.2f} to {dq['quote_signal_corr_max']:+.2f}; flat in Nov–Dec", "Excluded from model inputs"],
+            ["Label outliers / cities", f"Train pilot: {dq['label_outliers_train']} ({dq['label_outliers_train_pct']:.2f}%) | {dq['train_cities']}->{dq['val_cities']} cities", "Train-only filter; target-free geo coord fallback"],
         ]
-        ax_dq = fig2.add_axes([0.06, 0.055, 0.88, 0.192])
+        ax_dq = fig2.add_axes([0.06, 0.045, 0.88, 0.138])
         _style_table(
             ax_dq,
             dq_rows,
-            ["Data Issue", "Observed Scope", "Treatment"],
-            [0.23, 0.44, 0.33],
-            font_size=7.4,
-            row_scale=1.36,
+            ["Data Issue", "Observed Scope", "Treatment & Justification"],
+            [0.21, 0.40, 0.39],
+            font_size=7.1,
+            row_scale=1.32,
         )
         pdf.savefig(fig2)
         plt.close(fig2)
@@ -256,7 +276,7 @@ def build_pdf(base_dir):
         ax_diag.axis("off")
 
         note = textwrap.fill(
-            "Diagnostics confirm tight diagonal calibration (Actual vs. Predicted, R2 = 0.9970 clean / 0.8294 all), a zero-centered residual "
+            "Diagnostics confirm tight diagonal calibration (Actual vs. Predicted, R2 = 0.8294 all / 0.9970 clean), a zero-centered residual "
             "distribution, and symmetric error variance proportional to rate level (Residual vs. Predicted). Complete-model permutation "
             "importance measures clean MAE increase ($) across the full Ridge + HistGBDT pipeline when each feature group is shuffled.",
             width=100,
@@ -265,12 +285,7 @@ def build_pdf(base_dir):
         pdf.savefig(fig3)
         plt.close(fig3)
 
-    print(f"Created PDF report: {pdf_path}")
-    try:
-        shutil.copy2(pdf_path, root_pdf)
-        print(f"Updated root PDF report: {root_pdf}")
-    except PermissionError:
-        print(f"Note: {root_pdf} is open in another app; latest report saved at {pdf_path}")
+    print(f"Created canonical PDF report: {pdf_path}")
 
 
 if __name__ == "__main__":

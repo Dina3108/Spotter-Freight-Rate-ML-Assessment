@@ -1,6 +1,9 @@
 import argparse
-from pathlib import Path
+from datetime import datetime, timezone
+import hashlib
 import json
+from pathlib import Path
+import sys
 import matplotlib
 
 matplotlib.use("Agg")
@@ -18,8 +21,18 @@ from validate import (
     compute_metrics,
     run_cold_start_stress_test,
     run_feature_ablation,
+    run_outlier_sensitivity,
     run_temporal_benchmark,
+    select_model_by_rolling_cv,
 )
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def save_validation_charts(train_df, out_dir):
@@ -126,6 +139,13 @@ def run_pipeline(base_dir, skip_cv=False):
         cv_df = run_temporal_benchmark(train_df, include_trend=True)
         cv_df.to_csv(reports_dir / "temporal_cv_metrics.csv", index=False)
 
+        rolling_sel = select_model_by_rolling_cv(cv_df)
+        summary["rolling_model_selection"] = rolling_sel
+
+        out_df = run_outlier_sensitivity(train_df)
+        out_df.to_csv(reports_dir / "outlier_sensitivity.csv", index=False)
+        summary["outlier_sensitivity"] = out_df.to_dict(orient="records")
+
         abl_df = run_feature_ablation(train_df)
         abl_df.to_csv(reports_dir / "ablation_metrics.csv", index=False)
 
@@ -182,6 +202,38 @@ def run_pipeline(base_dir, skip_cv=False):
     }
 
     (reports_dir / "run_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+    manifest = {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "python_version": sys.version.split()[0],
+        "library_versions": {
+            "numpy": np.__version__,
+            "pandas": pd.__version__,
+            "matplotlib": plt.matplotlib.__version__,
+        },
+        "random_seeds": {
+            "gbdt_seed": DEFAULT_GBDT_CFG["seed"],
+            "cold_start_seeds": [7, 21, 42, 100, 2026],
+            "permutation_importance_seed": 42,
+        },
+        "model_config": {
+            "model_class": "HybridRateModel",
+            "ridge_alpha": 15.0,
+            "ridge_huber_delta": 0.18,
+            "ridge_n_iters": 15,
+            "outlier_bounds": [0.70, 1.40],
+            "eval_clean_rpm_bounds": [1.15, 4.10],
+            "gbdt_params": DEFAULT_GBDT_CFG,
+        },
+        "dataset_sha256": {
+            "data/train_test.csv": _sha256_file(root / "data" / "train_test.csv"),
+            "data/validation.csv": _sha256_file(root / "data" / "validation.csv"),
+            "data/validation_predictions_template.csv": _sha256_file(root / "data" / "validation_predictions_template.csv"),
+            "data/december_chart_inputs.csv": _sha256_file(root / "data" / "december_chart_inputs.csv"),
+            "validation_predictions.csv": _sha256_file(root / "validation_predictions.csv"),
+        },
+    }
+    (reports_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
 
 

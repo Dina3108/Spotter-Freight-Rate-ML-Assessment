@@ -72,14 +72,41 @@ def fit_train_stats(train_df):
     }
 
 
+def _lookup_coord_pair(city_series, city_coords):
+    lats = city_series.map(lambda c: city_coords.get(c, (LAT_CENTER, LON_CENTER))[0]).to_numpy(dtype=np.float64)
+    lons = city_series.map(lambda c: city_coords.get(c, (LAT_CENTER, LON_CENTER))[1]).to_numpy(dtype=np.float64)
+    return lats, lons
+
+
 def _fill_missing_coords(df, city_coords):
     out = df.copy()
-    if "pickup_lat" not in out.columns:
-        out["pickup_lat"] = out["pickup"].map(lambda c: city_coords[c][0])
-        out["pickup_lon"] = out["pickup"].map(lambda c: city_coords[c][1])
-    if "delivery_lat" not in out.columns:
-        out["delivery_lat"] = out["delivery"].map(lambda c: city_coords[c][0])
-        out["delivery_lon"] = out["delivery"].map(lambda c: city_coords[c][1])
+    p_map_lat, p_map_lon = _lookup_coord_pair(out["pickup"], city_coords)
+    d_map_lat, d_map_lon = _lookup_coord_pair(out["delivery"], city_coords)
+
+    if "pickup_lat" in out.columns:
+        raw_plat = pd.to_numeric(out["pickup_lat"], errors="coerce").to_numpy(dtype=np.float64)
+        out["pickup_lat"] = np.where(np.isfinite(raw_plat), raw_plat, p_map_lat)
+    else:
+        out["pickup_lat"] = p_map_lat
+
+    if "pickup_lon" in out.columns:
+        raw_plon = pd.to_numeric(out["pickup_lon"], errors="coerce").to_numpy(dtype=np.float64)
+        out["pickup_lon"] = np.where(np.isfinite(raw_plon), raw_plon, p_map_lon)
+    else:
+        out["pickup_lon"] = p_map_lon
+
+    if "delivery_lat" in out.columns:
+        raw_dlat = pd.to_numeric(out["delivery_lat"], errors="coerce").to_numpy(dtype=np.float64)
+        out["delivery_lat"] = np.where(np.isfinite(raw_dlat), raw_dlat, d_map_lat)
+    else:
+        out["delivery_lat"] = d_map_lat
+
+    if "delivery_lon" in out.columns:
+        raw_dlon = pd.to_numeric(out["delivery_lon"], errors="coerce").to_numpy(dtype=np.float64)
+        out["delivery_lon"] = np.where(np.isfinite(raw_dlon), raw_dlon, d_map_lon)
+    else:
+        out["delivery_lon"] = d_map_lon
+
     return out
 
 
@@ -87,18 +114,24 @@ def _fill_market_index(df, daily_market, fallback):
     dates = pd.to_datetime(df["date"])
     mapped = dates.map(daily_market)
     if "market_index" in df.columns:
-        vals = df["market_index"].copy()
-        vals = vals.fillna(mapped)
+        vals = pd.to_numeric(df["market_index"], errors="coerce").fillna(mapped)
     else:
         vals = mapped
     return vals.fillna(fallback).to_numpy(dtype=np.float64)
 
 
 def build_features(df, city_coords, daily_market, train_stats, include_trend=True):
-    work = _fill_missing_coords(df, city_coords)
-    dates = pd.to_datetime(work["date"])
+    dates = pd.to_datetime(df["date"], errors="coerce")
+    if dates.isna().any():
+        raise ValueError("date column contains invalid or missing timestamps")
 
-    raw_w = work["weight"].to_numpy(dtype=np.float64)
+    dist = pd.to_numeric(df["distance"], errors="coerce").to_numpy(dtype=np.float64)
+    if np.isnan(dist).any() or not np.isfinite(dist).all() or (dist <= 0).any():
+        raise ValueError("distance must be finite and strictly positive")
+
+    work = _fill_missing_coords(df, city_coords)
+
+    raw_w = pd.to_numeric(work["weight"], errors="coerce").to_numpy(dtype=np.float64)
     w_missing = np.isnan(raw_w).astype(np.float64)
     w_neg = (~np.isnan(raw_w) & (raw_w <= 0)).astype(np.float64)
     w_clean = np.where(np.isnan(raw_w), train_stats["weight_median"], np.abs(raw_w))
@@ -106,7 +139,6 @@ def build_features(df, city_coords, daily_market, train_stats, include_trend=Tru
 
     mkt = _fill_market_index(work, daily_market, train_stats["market_median"])
 
-    dist = work["distance"].to_numpy(dtype=np.float64)
     plat = work["pickup_lat"].to_numpy(dtype=np.float64)
     plon = work["pickup_lon"].to_numpy(dtype=np.float64)
     dlat = work["delivery_lat"].to_numpy(dtype=np.float64)
@@ -132,8 +164,9 @@ def build_features(df, city_coords, daily_market, train_stats, include_trend=Tru
     p_rad = np.sqrt(plat_c ** 2 + plon_c ** 2)
     d_rad = np.sqrt(dlat_c ** 2 + dlon_c ** 2)
 
-    is_reefer = (work["equipment"] == "Reefer").to_numpy(dtype=np.float64)
-    is_flatbed = (work["equipment"] == "Flatbed").to_numpy(dtype=np.float64)
+    equip = work["equipment"].fillna("").astype(str)
+    is_reefer = (equip == "Reefer").to_numpy(dtype=np.float64)
+    is_flatbed = (equip == "Flatbed").to_numpy(dtype=np.float64)
 
     doy = dates.dt.day_of_year.to_numpy(dtype=np.float64)
     dow = dates.dt.day_of_week.to_numpy(dtype=np.float64)

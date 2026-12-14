@@ -7,7 +7,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from features import build_city_coords, build_daily_market, build_features, fit_train_stats
+from features import LAT_CENTER, LON_CENTER, build_city_coords, build_daily_market, build_features, fit_train_stats
 
 
 class TestFeatures(unittest.TestCase):
@@ -55,6 +55,7 @@ class TestFeatures(unittest.TestCase):
         self.assertAlmostEqual(float(feats.loc[1, "w_k"]), 25.0)
         self.assertEqual(float(feats.loc[1, "w_neg"]), 1.0)
         self.assertEqual(float(feats.loc[2, "w_missing"]), 1.0)
+        self.assertAlmostEqual(float(feats.loc[1, "mkt"]), stats["market_median"])
         self.assertNotIn("quote_signal", feats.columns)
 
     def test_unseen_city_produces_finite_features(self):
@@ -67,6 +68,60 @@ class TestFeatures(unittest.TestCase):
         self.assertFalse(feats.isna().any().any())
         self.assertTrue(np.isfinite(feats.to_numpy()).all())
         self.assertAlmostEqual(float(feats.loc[0, "w_k"]), 31.0)
+        self.assertAlmostEqual(float(feats.loc[0, "mkt"]), stats["market_median"])
+
+    def test_missing_coordinates_row_and_column_fallback(self):
+        coords = build_city_coords([self.train_df])
+        mkt = build_daily_market([self.train_df])
+        stats = fit_train_stats(self.train_df)
+
+        row_missing = self.val_df.copy()
+        row_missing.loc[0, "pickup_lat"] = np.nan
+        row_missing.loc[0, "pickup_lon"] = np.nan
+        row_missing.loc[0, "delivery_lat"] = np.nan
+        feats_row = build_features(row_missing, coords, mkt, stats)
+        self.assertTrue(np.isfinite(feats_row.to_numpy()).all())
+        self.assertAlmostEqual(float(feats_row.loc[0, "plat_c"]), (LAT_CENTER - LAT_CENTER) / 10.0)
+        self.assertAlmostEqual(float(feats_row.loc[0, "plon_c"]), (LON_CENTER - LON_CENTER) / 15.0)
+        self.assertAlmostEqual(float(feats_row.loc[0, "dlat_c"]), (32.78 - LAT_CENTER) / 10.0)
+
+        col_missing = self.val_df.drop(columns=["pickup_lat", "pickup_lon", "delivery_lat", "delivery_lon"]).copy()
+        feats_col = build_features(col_missing, coords, mkt, stats)
+        self.assertTrue(np.isfinite(feats_col.to_numpy()).all())
+
+    def test_unknown_equipment_types(self):
+        coords = build_city_coords([self.train_df])
+        mkt = build_daily_market([self.train_df])
+        stats = fit_train_stats(self.train_df)
+
+        bad_eq = pd.concat([self.val_df, self.val_df], ignore_index=True)
+        bad_eq.loc[0, "equipment"] = "Tanker"
+        bad_eq.loc[1, "equipment"] = np.nan
+        feats = build_features(bad_eq, coords, mkt, stats)
+        self.assertTrue(np.isfinite(feats.to_numpy()).all())
+        self.assertTrue((feats["is_reefer"] == 0.0).all())
+        self.assertTrue((feats["is_flatbed"] == 0.0).all())
+
+    def test_invalid_distance_raises(self):
+        coords = build_city_coords([self.train_df])
+        mkt = build_daily_market([self.train_df])
+        stats = fit_train_stats(self.train_df)
+
+        for bad_dist in [0.0, -50.0, np.nan]:
+            bad_df = self.val_df.copy()
+            bad_df.loc[0, "distance"] = bad_dist
+            with self.assertRaises(ValueError):
+                build_features(bad_df, coords, mkt, stats)
+
+    def test_malformed_date_raises(self):
+        coords = build_city_coords([self.train_df])
+        mkt = build_daily_market([self.train_df])
+        stats = fit_train_stats(self.train_df)
+
+        bad_df = self.val_df.copy()
+        bad_df.loc[0, "date"] = "not-a-date"
+        with self.assertRaises(ValueError):
+            build_features(bad_df, coords, mkt, stats)
 
 
 if __name__ == "__main__":

@@ -49,11 +49,13 @@ def compute_metrics(y_true, y_pred):
     return {"n_obs": n_obs, "mae": mae, "rmse": rmse, "mape": mape, "r2": r2}
 
 
-def _train_inlier_mask(x, y_rpm):
+def _train_inlier_mask(x, y_rpm, bounds=(0.70, 1.40)):
+    if bounds is None or bounds[0] is None:
+        return np.ones(len(y_rpm), dtype=bool)
     pilot = RobustRidgeRegressor(alpha=15.0, huber_delta=0.18, n_iters=10)
     pilot.fit(x, y_rpm)
     ratio = y_rpm / np.maximum(pilot.predict(x), 0.1)
-    return (ratio >= 0.70) & (ratio <= 1.40)
+    return (ratio >= bounds[0]) & (ratio <= bounds[1])
 
 
 def _independent_clean_eval_mask(rpm_series):
@@ -190,6 +192,89 @@ def run_temporal_benchmark(train_df, include_trend=True):
     return pd.DataFrame(records)
 
 
+def select_model_by_rolling_cv(cv_df):
+    monthly = cv_df[cv_df["fold"].isin(["Jul", "Aug", "Sep", "Oct"])].copy()
+    candidates = monthly[monthly["model"].isin(["Ridge", "HistGBDT", "Hybrid"])]
+    summary = (
+        candidates.groupby("model")[["mae_all", "rmse_all", "mae_clean", "rmse_clean"]]
+        .mean()
+        .sort_values("mae_all")
+        .reset_index()
+    )
+    winners = (
+        candidates.loc[candidates.groupby("fold")["mae_all"].idxmin()][["fold", "model", "mae_all", "mae_clean"]]
+        .to_dict(orient="records")
+    )
+    selected = str(summary.iloc[0]["model"])
+    return {
+        "selection_criterion": "lowest mean rolling monthly MAE (All)",
+        "selected_model": selected,
+        "rolling_monthly_means": summary.to_dict(orient="records"),
+        "fold_winners": winners,
+    }
+
+
+def run_outlier_sensitivity(train_df):
+    df = train_df.copy()
+    df["date_dt"] = pd.to_datetime(df["date"])
+    df["rpm"] = df["posted_rate"] / df["distance"]
+
+    tr_sub = df[df["date_dt"] < "2025-09-01"].copy()
+    va_sub = df[df["date_dt"] >= "2025-09-01"].copy()
+
+    coords = build_city_coords([tr_sub])
+    mkt = build_daily_market([tr_sub])
+    stats = fit_train_stats(tr_sub)
+
+    x_tr_r = build_features(tr_sub, coords, mkt, stats, include_trend=True)
+    x_va_r = build_features(va_sub, coords, mkt, stats, include_trend=True)
+    x_tr_t = build_features(tr_sub, coords, mkt, stats, include_trend=False)
+    x_va_t = build_features(va_sub, coords, mkt, stats, include_trend=False)
+
+    y_tr_rpm = tr_sub["rpm"].to_numpy()
+    y_va_rate = va_sub["posted_rate"].to_numpy()
+    d_va = va_sub["distance"].to_numpy()
+    clean_va = _independent_clean_eval_mask(va_sub["rpm"].to_numpy())
+
+    configs = [
+        ("No filtering", None),
+        ("[0.50, 2.00]", (0.50, 2.00)),
+        ("[0.70, 1.40]", (0.70, 1.40)),
+        ("[0.80, 1.25]", (0.80, 1.25)),
+        ("[0.85, 1.18]", (0.85, 1.18)),
+    ]
+
+    rows = []
+    for label, bounds in configs:
+        inlier_tr = _train_inlier_mask(x_tr_r, y_tr_rpm, bounds=bounds)
+        n_excl = int((~inlier_tr).sum())
+        pct_excl = float(n_excl / len(tr_sub) * 100.0)
+
+        ridge = RobustRidgeRegressor(alpha=15.0, huber_delta=0.18, n_iters=15)
+        ridge.fit(x_tr_r[inlier_tr], y_tr_rpm[inlier_tr])
+        res = y_tr_rpm[inlier_tr] - ridge.predict(x_tr_r[inlier_tr])
+
+        gbdt = NumpyHistGBDT(**DEFAULT_GBDT_CFG)
+        gbdt.fit(x_tr_t[inlier_tr], res)
+        pred_rate = np.maximum(ridge.predict(x_va_r) + gbdt.predict(x_va_t), 0.5) * d_va
+
+        ma = compute_metrics(y_va_rate, pred_rate)
+        mc = compute_metrics(y_va_rate[clean_va], pred_rate[clean_va])
+        rows.append({
+            "threshold": label,
+            "n_excluded": n_excl,
+            "pct_excluded": pct_excl,
+            "mae_all": ma["mae"],
+            "rmse_all": ma["rmse"],
+            "r2_all": ma["r2"],
+            "mae_clean": mc["mae"],
+            "rmse_clean": mc["rmse"],
+            "mape_clean": mc["mape"],
+            "r2_clean": mc["r2"],
+        })
+    return pd.DataFrame(rows)
+
+
 def run_feature_ablation(train_df):
     df = train_df.copy()
     df["date_dt"] = pd.to_datetime(df["date"])
@@ -262,6 +347,7 @@ def run_cold_start_stress_test(train_df, include_trend=True, seeds=(7, 21, 42, 1
     df["date_dt"] = pd.to_datetime(df["date"])
     df["rpm"] = df["posted_rate"] / df["distance"]
     all_cities = sorted(df["pickup"].unique())
+    geo_coords = build_city_coords([df])
 
     seed_runs = []
     tested_cities = set()
@@ -279,18 +365,23 @@ def run_cold_start_stress_test(train_df, include_trend=True, seeds=(7, 21, 42, 1
         ].copy()
         va_sub = df[df["date_dt"] >= "2025-09-01"].copy()
 
+        city_obs = {}
+        for c_name in sorted(unseen_cities):
+            cnt = int(((va_sub["pickup"] == c_name) | (va_sub["delivery"] == c_name)).sum())
+            city_obs[str(c_name)] = cnt
+        min_city_obs = int(min(city_obs.values()))
+
         orig_unseen = va_sub["pickup"].isin(unseen_cities).to_numpy()
         dest_unseen = va_sub["delivery"].isin(unseen_cities).to_numpy()
         va_unseen = orig_unseen | dest_unseen
 
-        coords = build_city_coords([tr_sub])
         mkt = build_daily_market([tr_sub])
         stats = fit_train_stats(tr_sub)
 
-        x_tr_r = build_features(tr_sub, coords, mkt, stats, include_trend=include_trend)
-        x_va_r = build_features(va_sub, coords, mkt, stats, include_trend=include_trend)
-        x_tr_t = build_features(tr_sub, coords, mkt, stats, include_trend=False)
-        x_va_t = build_features(va_sub, coords, mkt, stats, include_trend=False)
+        x_tr_r = build_features(tr_sub, geo_coords, mkt, stats, include_trend=include_trend)
+        x_va_r = build_features(va_sub, geo_coords, mkt, stats, include_trend=include_trend)
+        x_tr_t = build_features(tr_sub, geo_coords, mkt, stats, include_trend=False)
+        x_va_t = build_features(va_sub, geo_coords, mkt, stats, include_trend=False)
 
         hybrid = HybridRateModel(ridge_alpha=15.0, gbdt_params=DEFAULT_GBDT_CFG)
         hybrid.fit(x_tr_r, x_tr_t, tr_sub["rpm"].to_numpy())
@@ -303,19 +394,24 @@ def run_cold_start_stress_test(train_df, include_trend=True, seeds=(7, 21, 42, 1
         m_seen = compute_metrics(y_rate[(~va_unseen) & clean_va], pred_rate[(~va_unseen) & clean_va])
         m_unseen = compute_metrics(y_rate[va_unseen & clean_va], pred_rate[va_unseen & clean_va])
         m_unseen_all = compute_metrics(y_rate[va_unseen], pred_rate[va_unseen])
+        m_seen_all = compute_metrics(y_rate[~va_unseen], pred_rate[~va_unseen])
 
         seed_runs.append({
             "seed": int(seed),
             "unseen_cities": [str(c) for c in sorted(unseen_cities)],
+            "min_city_val_obs": min_city_obs,
+            "seen_mae_all": m_seen_all["mae"],
+            "unseen_mae_all": m_unseen_all["mae"],
             "seen_mae_clean": m_seen["mae"],
             "unseen_mae_clean": m_unseen["mae"],
             "unseen_mape_clean": m_unseen["mape"],
-            "unseen_mae_all": m_unseen_all["mae"],
             "n_unseen_clean": m_unseen["n_obs"],
         })
 
         if idx == 0:
             segments = {
+                "seen_all": (~va_unseen),
+                "unseen_all": va_unseen,
                 "seen_clean": (~va_unseen) & clean_va,
                 "unseen_clean": va_unseen & clean_va,
                 "origin_only_unseen": orig_unseen & (~dest_unseen) & clean_va,
@@ -325,19 +421,28 @@ def run_cold_start_stress_test(train_df, include_trend=True, seeds=(7, 21, 42, 1
                 "mid_haul_500_1500": (dist_va > 500.0) & (dist_va <= 1500.0) & clean_va,
                 "long_haul_gt_1500": (dist_va > 1500.0) & clean_va,
             }
-            primary_detail = {"unseen_cities": [str(c) for c in sorted(unseen_cities)]}
+            primary_detail = {
+                "unseen_cities": [str(c) for c in sorted(unseen_cities)],
+                "held_out_city_obs": city_obs,
+            }
             for key, mask in segments.items():
                 primary_detail[key] = compute_metrics(y_rate[mask], pred_rate[mask])
 
-    unseen_maes = [r["unseen_mae_clean"] for r in seed_runs]
-    seen_maes = [r["seen_mae_clean"] for r in seed_runs]
+    unseen_clean_maes = [r["unseen_mae_clean"] for r in seed_runs]
+    unseen_all_maes = [r["unseen_mae_all"] for r in seed_runs]
+    seen_clean_maes = [r["seen_mae_clean"] for r in seed_runs]
+    min_obs_across_seeds = min(r["min_city_val_obs"] for r in seed_runs)
+
     primary_detail["multi_seed"] = {
         "seeds": [int(s) for s in seeds],
         "n_distinct_cities_tested": int(len(tested_cities)),
-        "mean_unseen_mae_clean": float(np.mean(unseen_maes)),
-        "std_unseen_mae_clean": float(np.std(unseen_maes)),
-        "worst_unseen_mae_clean": float(np.max(unseen_maes)),
-        "mean_seen_mae_clean": float(np.mean(seen_maes)),
+        "min_city_val_obs": int(min_obs_across_seeds),
+        "mean_unseen_mae_all": float(np.mean(unseen_all_maes)),
+        "std_unseen_mae_all": float(np.std(unseen_all_maes)),
+        "mean_unseen_mae_clean": float(np.mean(unseen_clean_maes)),
+        "std_unseen_mae_clean": float(np.std(unseen_clean_maes)),
+        "worst_unseen_mae_clean": float(np.max(unseen_clean_maes)),
+        "mean_seen_mae_clean": float(np.mean(seen_clean_maes)),
         "runs": seed_runs,
     }
     return primary_detail
@@ -395,15 +500,22 @@ def main():
     for k, v in dq.items():
         print(f"{k}: {v}")
 
-    print("\n=== Temporal CV & Baselines (include_trend=True) ===")
+    print("\n=== Temporal CV & Baselines ===")
     res_t = run_temporal_benchmark(train_df, include_trend=True)
     print(res_t.to_string(index=False))
+
+    print("\n=== Rolling Model Selection ===")
+    print(select_model_by_rolling_cv(res_t))
+
+    print("\n=== Outlier-Filter Sensitivity (Sep-Oct Holdout) ===")
+    out_s = run_outlier_sensitivity(train_df)
+    print(out_s.to_string(index=False))
 
     print("\n=== Feature Ablation Study (Sep-Oct Holdout) ===")
     abl = run_feature_ablation(train_df)
     print(abl.to_string(index=False))
 
-    print("\n=== Multi-Seed Geographical & Segment Error Analysis (Sep-Oct) ===")
+    print("\n=== Multi-Seed Geographical & Segment Error Analysis ===")
     cs = run_cold_start_stress_test(train_df, include_trend=True)
     for k, v in cs.items():
         print(f"{k}: {v}")
