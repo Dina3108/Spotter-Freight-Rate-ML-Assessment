@@ -132,7 +132,11 @@ def run_pipeline(base_dir, skip_cv=False):
     reports_dir = root / "reports"
     reports_dir.mkdir(parents=True, exist_ok=True)
 
-    summary = {}
+    summary_path = reports_dir / "run_summary.json"
+    if skip_cv and summary_path.is_file():
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    else:
+        summary = {}
     summary["data_quality"] = compute_data_quality_summary(train_df, val_df)
 
     if not skip_cv:
