@@ -1,0 +1,82 @@
+{
+  "cold_start": {
+    "unseen_cities": [
+      "Columbia",
+      "Louisville",
+      "Lubbock",
+      "Mobile",
+      "Providence",
+      "Salt Lake City",
+      "San Antonio",
+      "Tampa"
+    ],
+    "seen_clean": {
+      "mae": 39.2586318875965,
+      "rmse": 57.40936341693928,
+      "mape": 1.6635233673351217,
+      "r2": 0.9983434259029408
+    },
+    "unseen_clean": {
+      "mae": 38.71107915106079,
+      "rmse": 54.892892585029216,
+      "mape": 1.6891171122427069,
+      "r2": 0.9980493512130094
+    }
+  },
+  "holdout_cv": [
+    {
+      "fold": "Sep-Oct Holdout",
+      "trend": true,
+      "model": "Ridge",
+      "mae_all": 104.09395201384173,
+      "rmse_all": 632.3325620960067,
+      "r2_all": 0.8283071473516274,
+      "mae_clean": 48.19754089029062,
+      "rmse_clean": 69.46823316929134,
+      "mape_clean": 2.0793798389936367,
+      "r2_clean": 0.9974483910317496
+    },
+    {
+      "fold": "Sep-Oct Holdout",
+      "trend": true,
+      "model": "HistGBDT",
+      "mae_all": 127.92064610134189,
+      "rmse_all": 639.3951613284589,
+      "r2_all": 0.8244504121190186,
+      "mae_clean": 72.39081635244389,
+      "rmse_clean": 104.29480921300063,
+      "mape_clean": 3.0046513789549496,
+      "r2_clean": 0.9942486870308157
+    },
+    {
+      "fold": "Sep-Oct Holdout",
+      "trend": true,
+      "model": "Hybrid",
+      "mae_all": 93.83438968192306,
+      "rmse_all": 630.1913816442535,
+      "r2_all": 0.8294679383096204,
+      "mae_clean": 37.76671887749491,
+      "rmse_clean": 54.88693375774614,
+      "mape_clean": 1.6180638914610013,
+      "r2_clean": 0.9984071328613506
+    }
+  ],
+  "sep_oct_clean_diagnostics": {
+    "mae": 37.76671887749491,
+    "rmse": 54.88693375774614,
+    "mape": 1.6180638914610013,
+    "r2": 0.9984071328613506
+  },
+  "validation_summary": {
+    "rows": 12000,
+    "min": 195.66,
+    "median": 2115.535,
+    "max": 7288.59
+  },
+  "december_summary": {
+    "rows": 31,
+    "min": 841.96,
+    "median": 863.31,
+    "max": 893.77
+  }
+}
