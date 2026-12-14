@@ -1,4 +1,36 @@
 {
+  "data_quality": {
+    "train_rows": 48000,
+    "val_rows": 12000,
+    "neg_weight_train": 292,
+    "neg_weight_train_pct": 0.6083333333333333,
+    "neg_weight_val": 145,
+    "neg_weight_val_pct": 1.2083333333333333,
+    "miss_weight_train": 300,
+    "miss_weight_train_pct": 0.625,
+    "miss_weight_val": 165,
+    "miss_weight_val_pct": 1.375,
+    "miss_mkt_train": 374,
+    "miss_mkt_train_pct": 0.7791666666666667,
+    "miss_mkt_val": 249,
+    "miss_mkt_val_pct": 2.075,
+    "quote_signal_corr_min": -0.9894062708036452,
+    "quote_signal_corr_max": 0.9643176245158455,
+    "label_outliers_train": 677,
+    "label_outliers_train_pct": 1.4104166666666667,
+    "train_cities": 64,
+    "val_cities": 72,
+    "unseen_cities": [
+      "Allentown",
+      "Charlotte",
+      "Chicago",
+      "Jackson",
+      "Knoxville",
+      "Laredo",
+      "Norfolk",
+      "San Diego"
+    ]
+  },
   "cold_start": {
     "unseen_cities": [
       "Columbia",
@@ -11,25 +43,102 @@
       "Tampa"
     ],
     "seen_clean": {
+      "n_obs": 7293,
       "mae": 39.2586318875965,
       "rmse": 57.40936341693928,
       "mape": 1.6635233673351217,
       "r2": 0.9983434259029408
     },
     "unseen_clean": {
+      "n_obs": 2086,
       "mae": 38.71107915106079,
       "rmse": 54.892892585029216,
       "mape": 1.6891171122427069,
       "r2": 0.9980493512130094
+    },
+    "origin_only_unseen": {
+      "n_obs": 978,
+      "mae": 39.818741780872905,
+      "rmse": 55.49639919058881,
+      "mape": 1.7404209553115428,
+      "r2": 0.9980129716089848
+    },
+    "dest_only_unseen": {
+      "n_obs": 998,
+      "mae": 38.50767566316959,
+      "rmse": 55.19936246395596,
+      "mape": 1.6726812123041268,
+      "r2": 0.9980760542714656
+    },
+    "both_unseen": {
+      "n_obs": 110,
+      "mae": 30.708375777962253,
+      "rmse": 45.986931932540166,
+      "mape": 1.3820977451279894,
+      "r2": 0.9980648509149522
+    },
+    "short_haul_le_500": {
+      "n_obs": 2055,
+      "mae": 14.38841070804186,
+      "rmse": 18.824393865761387,
+      "mape": 1.766853153595032,
+      "r2": 0.9944968870802148
+    },
+    "mid_haul_500_1500": {
+      "n_obs": 4662,
+      "mae": 33.04092184851306,
+      "rmse": 42.92340671405562,
+      "mape": 1.6511931266175757,
+      "r2": 0.9935284775912384
+    },
+    "long_haul_gt_1500": {
+      "n_obs": 2662,
+      "mae": 68.91793831801661,
+      "rmse": 88.82858968922837,
+      "mape": 1.6254051942841483,
+      "r2": 0.9875409710009087
     }
   },
   "holdout_cv": [
     {
       "fold": "Sep-Oct Holdout",
+      "n_obs_all": 9523,
+      "n_obs_clean": 9379,
+      "trend": true,
+      "model": "MedianRPM",
+      "mae_all": 256.9518691083521,
+      "rmse_all": 684.2471117774431,
+      "mape_all": 11.631454958089417,
+      "r2_all": 0.7989578734989686,
+      "mae_clean": 203.68548096899798,
+      "rmse_clean": 295.92469288116393,
+      "mape_clean": 9.266843125915727,
+      "r2_clean": 0.9536975443536575
+    },
+    {
+      "fold": "Sep-Oct Holdout",
+      "n_obs_all": 9523,
+      "n_obs_clean": 9379,
+      "trend": true,
+      "model": "SimpleLinear",
+      "mae_all": 185.116766035443,
+      "rmse_all": 671.7651834631259,
+      "mape_all": 7.7659297734320925,
+      "r2_all": 0.8062257315232455,
+      "mae_clean": 130.2090445299498,
+      "rmse_clean": 217.04013327124167,
+      "mape_clean": 5.37288305014364,
+      "r2_clean": 0.9750929835190703
+    },
+    {
+      "fold": "Sep-Oct Holdout",
+      "n_obs_all": 9523,
+      "n_obs_clean": 9379,
       "trend": true,
       "model": "Ridge",
       "mae_all": 104.09395201384173,
       "rmse_all": 632.3325620960067,
+      "mape_all": 4.5748102327740074,
       "r2_all": 0.8283071473516274,
       "mae_clean": 48.19754089029062,
       "rmse_clean": 69.46823316929134,
@@ -38,10 +147,13 @@
     },
     {
       "fold": "Sep-Oct Holdout",
+      "n_obs_all": 9523,
+      "n_obs_clean": 9379,
       "trend": true,
       "model": "HistGBDT",
       "mae_all": 127.92064610134189,
       "rmse_all": 639.3951613284589,
+      "mape_all": 5.450668139485475,
       "r2_all": 0.8244504121190186,
       "mae_clean": 72.39081635244389,
       "rmse_clean": 104.29480921300063,
@@ -50,10 +162,13 @@
     },
     {
       "fold": "Sep-Oct Holdout",
+      "n_obs_all": 9523,
+      "n_obs_clean": 9379,
       "trend": true,
       "model": "Hybrid",
       "mae_all": 93.83438968192306,
       "rmse_all": 630.1913816442535,
+      "mape_all": 4.13744980257884,
       "r2_all": 0.8294679383096204,
       "mae_clean": 37.76671887749491,
       "rmse_clean": 54.88693375774614,
@@ -61,7 +176,55 @@
       "r2_clean": 0.9984071328613506
     }
   ],
+  "ablation": [
+    {
+      "experiment": "Model A: Original Freight Features",
+      "n_features": 5,
+      "mae_clean": 126.34825250221074,
+      "rmse_clean": 201.2177990714597,
+      "mape_clean": 5.5164501874544625,
+      "r2_clean": 0.9785920835082135,
+      "mae_all": 181.2952583703771
+    },
+    {
+      "experiment": "Model B: Original + Temporal",
+      "n_features": 17,
+      "mae_clean": 91.07097818924727,
+      "rmse_clean": 145.44551783300204,
+      "mape_clean": 4.319924164052761,
+      "r2_clean": 0.988814837507093,
+      "mae_all": 146.45686289658155
+    },
+    {
+      "experiment": "Model C: Original + Spatial",
+      "n_features": 41,
+      "mae_clean": 115.23288044950095,
+      "rmse_clean": 183.55505701685297,
+      "mape_clean": 4.837947309128108,
+      "r2_clean": 0.9821854719526023,
+      "mae_all": 170.23569457484822
+    },
+    {
+      "experiment": "Model D: Original + Temporal + Spatial (Full Ridge)",
+      "n_features": 70,
+      "mae_clean": 48.19754089029062,
+      "rmse_clean": 69.46823316929134,
+      "mape_clean": 2.0793798389936367,
+      "r2_clean": 0.9974483910317496,
+      "mae_all": 104.09395201384173
+    },
+    {
+      "experiment": "Model E: Complete Hybrid (Ridge + HistGBDT)",
+      "n_features": 70,
+      "mae_clean": 37.76671887749491,
+      "rmse_clean": 54.88693375774614,
+      "mape_clean": 1.6180638914610013,
+      "r2_clean": 0.9984071328613506,
+      "mae_all": 93.83438968192306
+    }
+  ],
   "sep_oct_clean_diagnostics": {
+    "n_obs": 9379,
     "mae": 37.76671887749491,
     "rmse": 54.88693375774614,
     "mape": 1.6180638914610013,

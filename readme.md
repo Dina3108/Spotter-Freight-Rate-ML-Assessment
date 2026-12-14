@@ -12,11 +12,15 @@ End-to-end freight rate prediction pipeline implemented using only `numpy`, `pan
 - `src/`
   - `features.py` — Data cleaning, coordinate lookup, daily `market_index` imputation, and spatial/temporal feature engineering
   - `models.py` — Pure-NumPy `RobustRidgeRegressor` (Huber IRLS), `NumpyHistGBDT` (histogram gradient boosted trees), and `HybridRateModel`
-  - `validate.py` — Temporal expanding-window CV, Sep–Oct 2-month holdout, and unseen-city cold-start stress test
+  - `validate.py` — Temporal expanding-window CV, baseline comparisons, feature ablation, and geographical/segment cold-start analysis
   - `pipeline.py` — Trains the final model, generates `validation_predictions.csv`, fills `data/december_chart_inputs.csv`, and saves diagnostic charts
   - `build_report.py` — Builds `Freight_Rate_Assessment_Report.pdf`
+- `tests/`
+  - `test_features.py` — Tests missing/negative handling, `quote_signal` exclusion, and unseen-city feature finiteness
+  - `test_models.py` — Tests output shapes, positivity, finiteness, and deterministic reproducibility
+  - `test_predictions.py` — Verifies `validation_predictions.csv` and `data/december_chart_inputs.csv` contracts against the templates
 - `score.py` — Provided validation and December chart script
-- `Freight_Rate_Assessment_Report.pdf` — Technical report covering validation strategy, data audit, and `candidate_december.png`
+- `Freight_Rate_Assessment_Report.pdf` — Technical report covering validation strategy, baselines, ablation, geo/segment analysis, diagnostics, and `candidate_december.png`
 
 ## Setup & Run
 
@@ -24,10 +28,11 @@ End-to-end freight rate prediction pipeline implemented using only `numpy`, `pan
 python -m pip install -r requirements.txt
 python src/pipeline.py
 python src/build_report.py
+python -m unittest discover -s tests -v
 python score.py --predictions validation_predictions.csv --december-predictions data/december_chart_inputs.csv
 ```
 
-To run only the temporal CV and cold-start stress test:
+To run only the temporal CV, ablation, and cold-start stress test:
 
 ```bash
 python src/validate.py
@@ -61,6 +66,8 @@ The solution uses **`HybridRateModel`** (implemented from scratch in `numpy` ins
 
 | Model | MAE (All) | RMSE (All) | MAE (Clean) | RMSE (Clean) | MAPE (Clean) | R^2 (Clean) |
 | --- | --- | --- | --- | --- | --- | --- |
+| `MedianRPM` | $256.95 | $684.25 | $203.69 | $295.92 | 9.27% | 0.9537 |
+| `SimpleLinear` | $185.12 | $671.77 | $130.21 | $217.04 | 5.37% | 0.9751 |
 | `RobustRidgeRegressor` | $104.09 | $632.33 | $48.20 | $69.47 | 2.08% | 0.9974 |
 | `NumpyHistGBDT` | $127.92 | $639.40 | $72.39 | $104.29 | 3.00% | 0.9942 |
 | `HybridRateModel` | **$93.83** | **$630.19** | **$37.77** | **$54.89** | **1.62%** | **0.9984** |

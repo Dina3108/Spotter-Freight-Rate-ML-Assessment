@@ -98,6 +98,7 @@ class NumpyHistGBDT:
         self.bin_edges_ = []
         self.trees_ = []
         self.init_pred_ = 0.0
+        self.feature_importances_ = None
 
     def _fit_bins(self, x):
         self.bin_edges_ = []
@@ -173,6 +174,9 @@ class NumpyHistGBDT:
         if best_feat == -1:
             return _HistNode(value=leaf_val)
 
+        if self.feature_importances_ is not None:
+            self.feature_importances_[best_feat] += best_gain
+
         go_left = xb_sub[:, best_feat] <= best_bin
         left_idx = idx[go_left]
         right_idx = idx[~go_left]
@@ -220,6 +224,7 @@ class NumpyHistGBDT:
 
         rng = np.random.default_rng(self.seed)
         n, p = xb.shape
+        self.feature_importances_ = np.zeros(p, dtype=np.float64)
         n_rows = max(1, int(self.row_subsample * n))
         n_cols = max(1, int(self.col_subsample * p))
 
@@ -251,6 +256,9 @@ class NumpyHistGBDT:
                         self.trees_ = self.trees_[:best_iter]
                         break
 
+        total_imp = float(self.feature_importances_.sum())
+        if total_imp > 0:
+            self.feature_importances_ /= total_imp
         return self
 
     def predict(self, x):
