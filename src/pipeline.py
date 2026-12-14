@@ -142,9 +142,10 @@ def run_pipeline(base_dir, skip_cv=False):
         rolling_sel = select_model_by_rolling_cv(cv_df)
         summary["rolling_model_selection"] = rolling_sel
 
-        out_df = run_outlier_sensitivity(train_df)
+        out_df, ratio_qs = run_outlier_sensitivity(train_df)
         out_df.to_csv(reports_dir / "outlier_sensitivity.csv", index=False)
         summary["outlier_sensitivity"] = out_df.to_dict(orient="records")
+        summary["pilot_ratio_quantiles"] = ratio_qs
 
         abl_df = run_feature_ablation(train_df)
         abl_df.to_csv(reports_dir / "ablation_metrics.csv", index=False)

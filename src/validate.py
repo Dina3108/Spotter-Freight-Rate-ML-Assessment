@@ -236,25 +236,36 @@ def run_outlier_sensitivity(train_df):
     d_va = va_sub["distance"].to_numpy()
     clean_va = _independent_clean_eval_mask(va_sub["rpm"].to_numpy())
 
+    pilot = RobustRidgeRegressor(alpha=15.0, huber_delta=0.18, n_iters=10)
+    pilot.fit(x_tr_r, y_tr_rpm)
+    ratio = y_tr_rpm / np.maximum(pilot.predict(x_tr_r), 0.1)
+    q_pts = [0.0, 0.005, 0.007, 0.01, 0.05, 0.5, 0.95, 0.99, 0.993, 0.995, 1.0]
+    ratio_quantiles = {str(q): float(v) for q, v in zip(q_pts, np.quantile(ratio, q_pts))}
+
     configs = [
-        ("No filtering", None),
-        ("[0.50, 2.00]", (0.50, 2.00)),
-        ("[0.70, 1.40]", (0.70, 1.40)),
-        ("[0.80, 1.25]", (0.80, 1.25)),
-        ("[0.85, 1.18]", (0.85, 1.18)),
+        ("All rows (Huber d=0.18)", None, 0.18),
+        ("All rows (Tight Huber d=0.08)", None, 0.08),
+        ("[0.70, 1.40] (Selected)", (0.70, 1.40), 0.18),
+        ("[0.93, 1.08]", (0.93, 1.08), 0.18),
+        ("[0.95, 1.05]", (0.95, 1.05), 0.18),
     ]
 
     rows = []
-    for label, bounds in configs:
-        inlier_tr = _train_inlier_mask(x_tr_r, y_tr_rpm, bounds=bounds)
+    for label, bounds, h_delta in configs:
+        if bounds is None:
+            inlier_tr = np.ones(len(y_tr_rpm), dtype=bool)
+        else:
+            inlier_tr = (ratio >= bounds[0]) & (ratio <= bounds[1])
         n_excl = int((~inlier_tr).sum())
         pct_excl = float(n_excl / len(tr_sub) * 100.0)
 
-        ridge = RobustRidgeRegressor(alpha=15.0, huber_delta=0.18, n_iters=15)
+        ridge = RobustRidgeRegressor(alpha=15.0, huber_delta=h_delta, n_iters=15)
         ridge.fit(x_tr_r[inlier_tr], y_tr_rpm[inlier_tr])
         res = y_tr_rpm[inlier_tr] - ridge.predict(x_tr_r[inlier_tr])
 
-        gbdt = NumpyHistGBDT(**DEFAULT_GBDT_CFG)
+        cfg = dict(DEFAULT_GBDT_CFG)
+        cfg["huber_delta"] = h_delta
+        gbdt = NumpyHistGBDT(**cfg)
         gbdt.fit(x_tr_t[inlier_tr], res)
         pred_rate = np.maximum(ridge.predict(x_va_r) + gbdt.predict(x_va_t), 0.5) * d_va
 
@@ -272,7 +283,7 @@ def run_outlier_sensitivity(train_df):
             "mape_clean": mc["mape"],
             "r2_clean": mc["r2"],
         })
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows), ratio_quantiles
 
 
 def run_feature_ablation(train_df):
@@ -508,7 +519,8 @@ def main():
     print(select_model_by_rolling_cv(res_t))
 
     print("\n=== Outlier-Filter Sensitivity (Sep-Oct Holdout) ===")
-    out_s = run_outlier_sensitivity(train_df)
+    out_s, r_qs = run_outlier_sensitivity(train_df)
+    print("Pilot ratio quantiles:", r_qs)
     print(out_s.to_string(index=False))
 
     print("\n=== Feature Ablation Study (Sep-Oct Holdout) ===")

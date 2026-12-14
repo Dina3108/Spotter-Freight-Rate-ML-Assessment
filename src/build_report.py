@@ -190,7 +190,7 @@ def build_pdf(base_dir):
             row_scale=1.32,
         )
 
-        fig2.text(0.06, 0.558, "5. Outlier-Filter Ratio Sensitivity (Sep–Oct Holdout)", fontsize=10.3, fontweight="bold", color="#064A56")
+        fig2.text(0.06, 0.558, "5. Outlier-Filter & Huber Sensitivity (Pilot Ratio 0.7%–99.3% = 0.92–1.09; Bimodal <0.35 / >2.95)", fontsize=9.8, fontweight="bold", color="#064A56")
         out_rows = []
         for _, r in out_df.iterrows():
             out_rows.append([
@@ -206,9 +206,9 @@ def build_pdf(base_dir):
         _style_table(
             ax_o,
             out_rows,
-            ["Pilot Ratio Band", "Train Excluded", "MAE (All)", "RMSE (All)", "MAE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
-            [0.18, 0.18, 0.12, 0.13, 0.13, 0.13, 0.13],
-            font_size=7.4,
+            ["Treatment / Ratio Band", "Train Excluded", "MAE (All)", "RMSE (All)", "MAE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
+            [0.24, 0.16, 0.12, 0.12, 0.12, 0.12, 0.12],
+            font_size=7.2,
             row_scale=1.32,
         )
 

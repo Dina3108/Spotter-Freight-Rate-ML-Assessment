@@ -4,7 +4,7 @@ End-to-end freight rate prediction pipeline implemented using only `numpy`, `pan
 
 ## Project Structure
 
-- `.github/workflows/ci.yml` — Automated CI running unit tests and `score.py` on every push and pull request
+- `.github/workflows/ci.yml` — Automated CI on Python `3.14` running unit tests, fresh model training (`pipeline.py --skip-cv`), report build (`build_report.py`), and `score.py` on every push and pull request
 - `data/`
   - `train_test.csv` — Labeled development data (Jan 1 – Oct 31, 2025; 48,000 loads)
   - `validation.csv` — Unlabeled validation loads (Nov 1 – Dec 31, 2025; 12,000 loads)
@@ -49,7 +49,7 @@ python src/validate.py
   - Excluded `quote_signal` after observing monthly correlation sign flips (`-0.99` to `+1.00`) and pure-noise collapse in Aug and Nov–Dec.
   - Corrected negative `weight` values via `abs(weight)` plus a `w_neg` indicator flag: negative weights span `[-47,500, -5,000]` lb—an exact mirror of valid `[5,000, 47,500]` lb payloads, indicating a sign-entry artifact rather than backhaul/credit semantics (and reducing residual variance vs. raw negative weights).
   - Imputed missing `market_index` using training daily medians inside CV; at inference, `market_index` is an observed exogenous date-level input in `validation.csv` (used to supply daily December `market_index` for `december_chart_inputs.csv`).
-  - Evaluated training outlier pilot thresholds (`No filtering`, `[0.50, 2.00]`, `[0.70, 1.40]`, `[0.80, 1.25]`, `[0.85, 1.18]`) via `reports/outlier_sensitivity.csv`.
+  - Evaluated pilot residual ratio distribution (`0.5% = 0.35`, `0.7% = 0.92`, `50% = 1.00`, `99.3% = 1.09`, `99.5% = 2.95`), explaining the sharp bimodal gap around `[0.50, 2.00]` (`533` rows = `1.39%`), and benchmarked `All rows (Huber d=0.18)`, `All rows (Tight Huber d=0.08)`, `[0.70, 1.40]`, `[0.93, 1.08]` (`555` rows), and `[0.95, 1.05]` (`1,114` rows) in `reports/outlier_sensitivity.csv`.
 
 ## ML Model Algorithm & Rolling Selection
 
@@ -72,6 +72,6 @@ python src/validate.py
 
 ## Reproducibility
 
-- **Pinned dependencies (`requirements.txt`):** `matplotlib==3.11.2`, `numpy==2.5.4`, `pandas==2.3.3`.
+- **Supported environment & pinned dependencies (`requirements.txt`):** Python `3.14` (matching both `reports/run_manifest.json` generated on `3.14.7` and GitHub Actions CI `python-version: "3.14"`), `matplotlib==3.11.2`, `numpy==2.5.4`, `pandas==2.3.3`.
 - **Fixed random seeds:** `DEFAULT_GBDT_CFG["seed"] = 42`, cold-start multi-seed suite `[7, 21, 42, 100, 2026]`, permutation importance `seed = 42`.
 - **Run manifest:** `python src/pipeline.py` generates `reports/run_manifest.json` recording Python/library versions, seeds, hyperparameters, and SHA-256 hashes of all input/output CSVs.
