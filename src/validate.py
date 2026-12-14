@@ -238,35 +238,52 @@ def run_outlier_sensitivity(train_df):
 
     pilot = RobustRidgeRegressor(alpha=15.0, huber_delta=0.18, n_iters=10)
     pilot.fit(x_tr_r, y_tr_rpm)
-    ratio = y_tr_rpm / np.maximum(pilot.predict(x_tr_r), 0.1)
-    q_pts = [0.0, 0.005, 0.007, 0.01, 0.05, 0.5, 0.95, 0.99, 0.993, 0.995, 1.0]
-    ratio_quantiles = {str(q): float(v) for q, v in zip(q_pts, np.quantile(ratio, q_pts))}
+    pilot_pred = np.maximum(pilot.predict(x_tr_r), 0.1)
+    ratio = y_tr_rpm / pilot_pred
+    q_pts = [0.0, 0.01, 0.05, 0.25, 0.50, 0.75, 0.95, 0.99, 1.0]
+    q_labels = ["min", "p1", "p5", "p25", "p50", "p75", "p95", "p99", "max"]
+    ratio_quantiles = {lbl: float(v) for lbl, v in zip(q_labels, np.quantile(ratio, q_pts))}
 
     configs = [
-        ("All rows (Huber d=0.18)", None, 0.18),
-        ("All rows (Tight Huber d=0.08)", None, 0.08),
-        ("[0.70, 1.40] (Selected)", (0.70, 1.40), 0.18),
-        ("[0.93, 1.08]", (0.93, 1.08), 0.18),
-        ("[0.95, 1.05]", (0.95, 1.05), 0.18),
+        ("No filtering (L2)", "none", None, 100.0, 1),
+        ("Huber-only (d=0.18)", "none", None, 0.18, 15),
+        ("Conservative [0.35, 2.80]", "filter", (0.35, 2.80), 0.18, 15),
+        ("Pilot [0.70, 1.40]", "filter", (0.70, 1.40), 0.18, 15),
+        ("Tight [0.95, 1.05]", "filter", (0.95, 1.05), 0.18, 15),
+        ("Winsorized [0.70, 1.40]", "winsorize", (0.70, 1.40), 0.18, 15),
     ]
 
     rows = []
-    for label, bounds, h_delta in configs:
-        if bounds is None:
-            inlier_tr = np.ones(len(y_tr_rpm), dtype=bool)
-        else:
+    n_total = len(y_tr_rpm)
+    for label, mode, bounds, h_delta, n_iters in configs:
+        if mode == "filter":
             inlier_tr = (ratio >= bounds[0]) & (ratio <= bounds[1])
-        n_excl = int((~inlier_tr).sum())
-        pct_excl = float(n_excl / len(tr_sub) * 100.0)
+            y_fit = y_tr_rpm[inlier_tr]
+            xr_fit = x_tr_r[inlier_tr]
+            xt_fit = x_tr_t[inlier_tr]
+            n_excl = int((~inlier_tr).sum())
+        elif mode == "winsorize":
+            y_fit = np.clip(y_tr_rpm, bounds[0] * pilot_pred, bounds[1] * pilot_pred)
+            xr_fit = x_tr_r
+            xt_fit = x_tr_t
+            n_excl = 0
+        else:
+            y_fit = y_tr_rpm
+            xr_fit = x_tr_r
+            xt_fit = x_tr_t
+            n_excl = 0
 
-        ridge = RobustRidgeRegressor(alpha=15.0, huber_delta=h_delta, n_iters=15)
-        ridge.fit(x_tr_r[inlier_tr], y_tr_rpm[inlier_tr])
-        res = y_tr_rpm[inlier_tr] - ridge.predict(x_tr_r[inlier_tr])
+        pct_excl = float(n_excl / n_total * 100.0)
+        pct_retained = float((n_total - n_excl) / n_total * 100.0)
+
+        ridge = RobustRidgeRegressor(alpha=15.0, huber_delta=h_delta, n_iters=n_iters)
+        ridge.fit(xr_fit, y_fit)
+        res = y_fit - ridge.predict(xr_fit)
 
         cfg = dict(DEFAULT_GBDT_CFG)
-        cfg["huber_delta"] = h_delta
+        cfg["huber_delta"] = None if h_delta > 10.0 else h_delta
         gbdt = NumpyHistGBDT(**cfg)
-        gbdt.fit(x_tr_t[inlier_tr], res)
+        gbdt.fit(xt_fit, res)
         pred_rate = np.maximum(ridge.predict(x_va_r) + gbdt.predict(x_va_t), 0.5) * d_va
 
         ma = compute_metrics(y_va_rate, pred_rate)
@@ -275,6 +292,7 @@ def run_outlier_sensitivity(train_df):
             "threshold": label,
             "n_excluded": n_excl,
             "pct_excluded": pct_excl,
+            "pct_retained": pct_retained,
             "mae_all": ma["mae"],
             "rmse_all": ma["rmse"],
             "r2_all": ma["r2"],
@@ -522,6 +540,9 @@ def main():
     out_s, r_qs = run_outlier_sensitivity(train_df)
     print("Pilot ratio quantiles:", r_qs)
     print(out_s.to_string(index=False))
+    reports_dir = base_dir / "reports"
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    out_s.to_csv(reports_dir / "outlier_sensitivity.csv", index=False)
 
     print("\n=== Feature Ablation Study (Sep-Oct Holdout) ===")
     abl = run_feature_ablation(train_df)

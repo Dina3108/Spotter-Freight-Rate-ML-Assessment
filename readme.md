@@ -49,7 +49,7 @@ python src/validate.py
   - Excluded `quote_signal` after observing monthly correlation sign flips (`-0.99` to `+1.00`) and pure-noise collapse in Aug and Nov–Dec.
   - Corrected negative `weight` values via `abs(weight)` plus a `w_neg` indicator flag: negative weights span `[-47,500, -5,000]` lb—an exact mirror of valid `[5,000, 47,500]` lb payloads, indicating a sign-entry artifact rather than backhaul/credit semantics (and reducing residual variance vs. raw negative weights).
   - Imputed missing `market_index` using training daily medians inside CV; at inference, `market_index` is an observed exogenous date-level input in `validation.csv` (used to supply daily December `market_index` for `december_chart_inputs.csv`).
-  - Evaluated pilot residual ratio distribution (`0.5% = 0.35`, `0.7% = 0.92`, `50% = 1.00`, `99.3% = 1.09`, `99.5% = 2.95`), explaining the sharp bimodal gap around `[0.50, 2.00]` (`533` rows = `1.39%`), and benchmarked `All rows (Huber d=0.18)`, `All rows (Tight Huber d=0.08)`, `[0.70, 1.40]`, `[0.93, 1.08]` (`555` rows), and `[0.95, 1.05]` (`1,114` rows) in `reports/outlier_sensitivity.csv`.
+  - Evaluated pilot residual ratio distribution (`min=0.18`, `p1=0.95`, `p25=0.99`, `p50=1.00`, `p75=1.01`, `p99=1.06`, `max=5.25`) and compared 6 distinct strategies in `reports/outlier_sensitivity.csv`: `No filtering (L2)` (`0` excluded, `MAE All $104.70`), `Huber-only` (`0` excluded, `$94.23`), `Conservative [0.35, 2.80]` (`407` excluded, `$94.06`), `Pilot [0.70, 1.40]` (`533` excluded, `$94.03`), `Tight [0.95, 1.05]` (`1,114` excluded, `$93.71`), and `Winsorized [0.70, 1.40]` (`0` excluded, `$94.53`).
 
 ## ML Model Algorithm & Rolling Selection
 

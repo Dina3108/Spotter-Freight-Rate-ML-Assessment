@@ -190,26 +190,26 @@ def build_pdf(base_dir):
             row_scale=1.32,
         )
 
-        fig2.text(0.06, 0.558, "5. Outlier-Filter & Huber Sensitivity (Pilot Ratio 0.7%–99.3% = 0.92–1.09; Bimodal <0.35 / >2.95)", fontsize=9.8, fontweight="bold", color="#064A56")
+        fig2.text(0.06, 0.558, "5. Outlier Strategy Sensitivity (Pilot Ratio p1=0.95, p50=1.00, p99=1.06; Min/Max 0.18–5.25)", fontsize=9.1, fontweight="bold", color="#064A56")
         out_rows = []
         for _, r in out_df.iterrows():
             out_rows.append([
                 r["threshold"],
-                f"{int(r['n_excluded'])} ({r['pct_excluded']:.2f}%)",
+                f"{int(r['n_excluded']):,} ({r['pct_retained']:.2f}%)",
                 f"${r['mae_all']:.2f}",
                 f"${r['rmse_all']:.2f}",
                 f"${r['mae_clean']:.2f}",
                 f"{r['mape_clean']:.2f}%",
                 f"{r['r2_clean']:.4f}",
             ])
-        ax_o = fig2.add_axes([0.06, 0.418, 0.88, 0.130])
+        ax_o = fig2.add_axes([0.06, 0.415, 0.88, 0.134])
         _style_table(
             ax_o,
             out_rows,
-            ["Treatment / Ratio Band", "Train Excluded", "MAE (All)", "RMSE (All)", "MAE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
-            [0.24, 0.16, 0.12, 0.12, 0.12, 0.12, 0.12],
-            font_size=7.2,
-            row_scale=1.32,
+            ["Strategy", "Excl (Retained %)", "MAE (All)", "RMSE (All)", "MAE (Clean)", "MAPE (Clean)", "R2 (Clean)"],
+            [0.24, 0.18, 0.115, 0.115, 0.115, 0.12, 0.115],
+            font_size=6.9,
+            row_scale=1.22,
         )
 
         cs = summary["cold_start"]
