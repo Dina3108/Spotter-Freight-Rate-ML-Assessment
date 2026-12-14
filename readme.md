@@ -40,14 +40,14 @@ python src/validate.py
 
 ## Key Methodology Highlights
 
-- **Temporal Validation:** Strict forward-in-time evaluation (expanding monthly folds and a 2-month Sep–Oct holdout) matching the Nov–Dec prediction horizon.
-- **Unseen-City Generalization:** 8 cities in `validation.csv` never appear in `train_test.csv`. The model uses continuous coordinates, haversine distance, circuity, bearing, quadratic lat/lon terms, radial center distance, and US regional RBFs instead of city-ID memorization.
+- **Temporal Validation (Strict Zero Leakage):** Forward-in-time evaluation (expanding monthly folds `Jul`, `Aug`, `Sep`, `Oct` and a 2-month `Sep–Oct` holdout) matching the `Nov–Dec` prediction horizon. Inside CV, coordinate lookups, daily `market_index` fallbacks, and training outlier masks fit strictly on prior training data; secondary clean evaluation uses a model-independent domain rule (`rpm` within `[1.15, 4.10] $/mi`), while all-observation metrics are reported as primary.
+- **Unseen-City & Segment Generalization:** `8` cities in `validation.csv` never appear in `train_test.csv`. The model uses continuous coordinates, haversine distance, circuity, bearing, quadratic lat/lon terms, radial center distance, and US regional RBFs. Across 5 cold-start seeds (`7, 21, 42, 100, 2026`, `28` distinct held-out cities), unseen-city clean MAE averages `$40.71 ± $1.48` (worst `$42.60`, vs. `$39.23` seen).
 - **Data Cleaning:**
-  - Excluded `quote_signal` after discovering regime inversions across training months (`+0.95` to `-0.98`) and pure-noise collapse in Aug and Nov–Dec.
+  - Excluded `quote_signal` after discovering regime inversions across training months (`-0.99` to `+1.00`) and pure-noise collapse in Aug and Nov–Dec.
   - Corrected negative `weight` values via `abs(weight)` with missing/sign indicators and training-median imputation.
-  - Imputed missing `market_index` using same-date median.
-  - Filtered extreme training label outliers (`~1.4%`) using a pilot Huber model while keeping full evaluation tracking.
-- **Hybrid Model:** Predicts `posted_rate / distance` using a Huber IRLS `RobustRidge` base (capturing trend, annual harmonics, quarter-end surges, distance curves, and spatial surface) plus a pure-NumPy `HistGBDT` on residuals.
+  - Imputed missing `market_index` using training daily medians in CV, and observed daily medians at final inference (`market_index` is an observed exogenous input in `validation.csv` used to populate `december_chart_inputs.csv`).
+  - Filtered extreme training label outliers (`~1.41%`) using a pilot Huber model on training folds only.
+- **Hybrid Model:** Predicts `posted_rate / distance` using a Huber IRLS `RobustRidge` base plus a pure-NumPy `HistGBDT` on residuals. While `HistGBDT` edges ahead on shorter single-month `Jul`/`Aug` folds, `HybridRateModel` achieves the lowest error on the 2-month `Sep–Oct` holdout (`$38.39` clean / `$93.94` all).
 
 ## ML Model Algorithm
 
@@ -68,7 +68,7 @@ The solution uses **`HybridRateModel`** (implemented from scratch in `numpy` ins
 | --- | --- | --- | --- | --- | --- | --- |
 | `MedianRPM` | $256.95 | $684.25 | $203.69 | $295.92 | 9.27% | 0.9537 |
 | `SimpleLinear` | $185.12 | $671.77 | $130.21 | $217.04 | 5.37% | 0.9751 |
-| `RobustRidgeRegressor` | $104.09 | $632.33 | $48.20 | $69.47 | 2.08% | 0.9974 |
-| `NumpyHistGBDT` | $127.92 | $639.40 | $72.39 | $104.29 | 3.00% | 0.9942 |
-| `HybridRateModel` | **$93.83** | **$630.19** | **$37.77** | **$54.89** | **1.62%** | **0.9984** |
+| `RobustRidgeRegressor` | $104.14 | $632.39 | $48.76 | $86.41 | 2.08% | 0.9961 |
+| `NumpyHistGBDT` | $127.79 | $639.41 | $72.76 | $115.67 | 3.00% | 0.9929 |
+| `HybridRateModel` | **$93.94** | **$630.25** | **$38.39** | **$75.36** | **1.63%** | **0.9970** |
 

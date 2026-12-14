@@ -9,10 +9,12 @@ import numpy as np
 import pandas as pd
 
 from features import build_city_coords, build_daily_market, build_features, fit_train_stats, load_datasets
-from models import HybridRateModel, RobustRidgeRegressor
+from models import HybridRateModel
 from validate import (
     DEFAULT_GBDT_CFG,
+    _independent_clean_eval_mask,
     compute_data_quality_summary,
+    compute_hybrid_permutation_importance,
     compute_metrics,
     run_cold_start_stress_test,
     run_feature_ablation,
@@ -20,7 +22,7 @@ from validate import (
 )
 
 
-def save_validation_charts(train_df, model, feature_names_tree, coords, mkt, stats, out_dir):
+def save_validation_charts(train_df, out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
     df = train_df.copy()
     df["date_dt"] = pd.to_datetime(df["date"])
@@ -29,7 +31,10 @@ def save_validation_charts(train_df, model, feature_names_tree, coords, mkt, sta
     tr_sub = df[df["date_dt"] < "2025-09-01"].copy()
     va_sub = df[df["date_dt"] >= "2025-09-01"].copy()
 
+    coords = build_city_coords([tr_sub])
+    mkt = build_daily_market([tr_sub])
     tr_stats = fit_train_stats(tr_sub)
+
     x_tr_r = build_features(tr_sub, coords, mkt, tr_stats, include_trend=True)
     x_tr_t = build_features(tr_sub, coords, mkt, tr_stats, include_trend=False)
     x_va_r = build_features(va_sub, coords, mkt, tr_stats, include_trend=True)
@@ -37,15 +42,15 @@ def save_validation_charts(train_df, model, feature_names_tree, coords, mkt, sta
 
     holdout_model = HybridRateModel(ridge_alpha=15.0, gbdt_params=DEFAULT_GBDT_CFG)
     holdout_model.fit(x_tr_r, x_tr_t, tr_sub["rpm"].to_numpy())
-    pred_va = holdout_model.predict(x_va_r, x_va_t) * va_sub["distance"].to_numpy()
+    dist_va = va_sub["distance"].to_numpy()
+    pred_va = holdout_model.predict(x_va_r, x_va_t) * dist_va
 
-    pilot = RobustRidgeRegressor(alpha=15.0, huber_delta=0.18, n_iters=10)
-    pilot.fit(x_va_r, va_sub["rpm"].to_numpy())
-    ratio = va_sub["rpm"].to_numpy() / np.maximum(pilot.predict(x_va_r), 0.1)
-    inlier = (ratio >= 0.70) & (ratio <= 1.40)
-
+    inlier = _independent_clean_eval_mask(va_sub["rpm"].to_numpy())
     y_va = va_sub["posted_rate"].to_numpy()
     res = y_va[inlier] - pred_va[inlier]
+
+    perm_df = compute_hybrid_permutation_importance(holdout_model, x_va_r, x_va_t, y_va, dist_va, inlier)
+    perm_df.to_csv(out_dir / "permutation_importance.csv", index=False)
 
     fig, axes = plt.subplots(2, 2, figsize=(12.2, 8.6), dpi=180)
 
@@ -57,7 +62,8 @@ def save_validation_charts(train_df, model, feature_names_tree, coords, mkt, sta
     axes[0, 0].set_ylabel("Predicted Rate ($)")
     axes[0, 0].grid(alpha=0.25)
 
-    axes[0, 1].hist(res, bins=60, color="#1F7A8C", edgecolor="white", linewidth=0.4)
+    res_plot = res[np.abs(res) <= 450.0]
+    axes[0, 1].hist(res_plot, bins=60, color="#1F7A8C", edgecolor="white", linewidth=0.4)
     axes[0, 1].axvline(0.0, color="#B83A2D", linestyle="--", linewidth=1.3)
     axes[0, 1].set_title("Sep-Oct Holdout: Residual Distribution", loc="left", fontsize=10.5, fontweight="bold")
     axes[0, 1].set_xlabel("Residual (Actual - Predicted, $)")
@@ -66,18 +72,16 @@ def save_validation_charts(train_df, model, feature_names_tree, coords, mkt, sta
 
     axes[1, 0].scatter(pred_va[inlier], res, s=6, alpha=0.22, color="#2A9D8F")
     axes[1, 0].axhline(0.0, color="#B83A2D", linestyle="--", linewidth=1.3)
+    axes[1, 0].set_ylim(-450.0, 450.0)
     axes[1, 0].set_title("Sep-Oct Holdout: Residual vs. Predicted Rate", loc="left", fontsize=10.5, fontweight="bold")
     axes[1, 0].set_xlabel("Predicted Rate ($)")
     axes[1, 0].set_ylabel("Residual (Actual - Predicted, $)")
     axes[1, 0].grid(alpha=0.25)
 
-    imps = model.gbdt_.feature_importances_
-    top_idx = np.argsort(imps)[-12:]
-    top_names = [feature_names_tree[i] for i in top_idx]
-    top_vals = imps[top_idx] * 100.0
-    axes[1, 1].barh(top_names, top_vals, color="#064A56", height=0.68)
-    axes[1, 1].set_title("Stage 2 HistGBDT: Top 12 Residual Split Importances", loc="left", fontsize=10.5, fontweight="bold")
-    axes[1, 1].set_xlabel("Relative Gain Share (%)")
+    p_plot = perm_df.iloc[::-1]
+    axes[1, 1].barh(p_plot["feature_group"], p_plot["mae_increase"], color="#064A56", height=0.62)
+    axes[1, 1].set_title("Complete Hybrid Model: Permutation Importance", loc="left", fontsize=10.5, fontweight="bold")
+    axes[1, 1].set_xlabel("Clean MAE Increase When Permuted ($)")
     axes[1, 1].grid(axis="x", alpha=0.25)
 
     for ax in axes.flat:
@@ -102,7 +106,11 @@ def save_validation_charts(train_df, model, feature_names_tree, coords, mkt, sta
     fig.savefig(out_dir / "daily_tracking.png", bbox_inches="tight")
     plt.close(fig)
 
-    return compute_metrics(y_va[inlier], pred_va[inlier])
+    return {
+        "all": compute_metrics(y_va, pred_va),
+        "clean": compute_metrics(y_va[inlier], pred_va[inlier]),
+        "permutation_importance": perm_df.to_dict(orient="records"),
+    }
 
 
 def run_pipeline(base_dir, skip_cv=False):
@@ -126,22 +134,25 @@ def run_pipeline(base_dir, skip_cv=False):
         summary["holdout_cv"] = cv_df[cv_df["fold"] == "Sep-Oct Holdout"].to_dict(orient="records")
         summary["ablation"] = abl_df.to_dict(orient="records")
 
-    coords = build_city_coords([train_df, val_df])
-    mkt = build_daily_market([train_df, val_df])
+    diag_res = save_validation_charts(train_df, reports_dir)
+    summary["sep_oct_diagnostics"] = diag_res
+
+    train_coords = build_city_coords([train_df])
+    train_mkt = build_daily_market([train_df])
     stats = fit_train_stats(train_df)
 
-    x_train_r = build_features(train_df, coords, mkt, stats, include_trend=True)
-    x_train_t = build_features(train_df, coords, mkt, stats, include_trend=False)
+    x_train_r = build_features(train_df, train_coords, train_mkt, stats, include_trend=True)
+    x_train_t = build_features(train_df, train_coords, train_mkt, stats, include_trend=False)
     y_train_rpm = (train_df["posted_rate"] / train_df["distance"]).to_numpy()
 
     model = HybridRateModel(ridge_alpha=15.0, gbdt_params=DEFAULT_GBDT_CFG)
     model.fit(x_train_r, x_train_t, y_train_rpm)
 
-    diag_metrics = save_validation_charts(train_df, model, list(x_train_t.columns), coords, mkt, stats, reports_dir)
-    summary["sep_oct_clean_diagnostics"] = diag_metrics
+    inference_coords = build_city_coords([train_df, val_df])
+    inference_mkt = build_daily_market([train_df, val_df])
 
-    x_val_r = build_features(val_df, coords, mkt, stats, include_trend=True)
-    x_val_t = build_features(val_df, coords, mkt, stats, include_trend=False)
+    x_val_r = build_features(val_df, inference_coords, inference_mkt, stats, include_trend=True)
+    x_val_t = build_features(val_df, inference_coords, inference_mkt, stats, include_trend=False)
     val_pred_rate = model.predict(x_val_r, x_val_t) * val_df["distance"].to_numpy()
 
     val_pred_map = pd.Series(val_pred_rate, index=val_df["load_id"].astype(str))
@@ -149,8 +160,8 @@ def run_pipeline(base_dir, skip_cv=False):
     sub["predicted_rate"] = sub["load_id"].astype(str).map(val_pred_map).round(2)
     sub.to_csv(root / "validation_predictions.csv", index=False)
 
-    x_dec_r = build_features(dec_df, coords, mkt, stats, include_trend=True)
-    x_dec_t = build_features(dec_df, coords, mkt, stats, include_trend=False)
+    x_dec_r = build_features(dec_df, train_coords, inference_mkt, stats, include_trend=True)
+    x_dec_t = build_features(dec_df, train_coords, inference_mkt, stats, include_trend=False)
     dec_pred_rate = model.predict(x_dec_r, x_dec_t) * dec_df["distance"].to_numpy()
 
     dec_out = dec_df.copy()
