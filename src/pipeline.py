@@ -135,8 +135,9 @@ def run_pipeline(base_dir, skip_cv=False):
     summary_path = reports_dir / "run_summary.json"
     if skip_cv and summary_path.is_file():
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        summary["cv_artifact_source"] = "preserved_committed_full_cv"
     else:
-        summary = {}
+        summary = {"cv_artifact_source": "fresh_full_cv_run"}
     summary["data_quality"] = compute_data_quality_summary(train_df, val_df)
 
     if not skip_cv:
@@ -210,6 +211,7 @@ def run_pipeline(base_dir, skip_cv=False):
 
     manifest = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "pipeline_mode": "skip_cv_fresh_train_and_inference" if skip_cv else "full_cv_train_and_inference",
         "python_version": sys.version.split()[0],
         "library_versions": {
             "numpy": np.__version__,

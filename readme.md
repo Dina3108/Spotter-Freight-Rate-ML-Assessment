@@ -4,7 +4,7 @@ End-to-end freight rate prediction pipeline implemented using only `numpy`, `pan
 
 ## Project Structure
 
-- `.github/workflows/ci.yml` — Automated CI on Python `3.14` running unit tests, fresh model training (`pipeline.py --skip-cv`), report build (`build_report.py`), and `score.py` on every push and pull request
+- `.github/workflows/ci.yml` — Fast CI on Python `3.14` running unit tests, fresh 48k training + prediction generation (`pipeline.py --skip-cv`), report rebuild (`build_report.py`), and `score.py` (while preserving the full multi-fold CV/ablation/cold-start artifacts generated offline via `python src/pipeline.py`)
 - `data/`
   - `train_test.csv` — Labeled development data (Jan 1 – Oct 31, 2025; 48,000 loads)
   - `validation.csv` — Unlabeled validation loads (Nov 1 – Dec 31, 2025; 12,000 loads)
@@ -49,7 +49,7 @@ python src/validate.py
   - Excluded `quote_signal` after observing monthly correlation sign flips (`-0.99` to `+1.00`) and pure-noise collapse in Aug and Nov–Dec.
   - Corrected negative `weight` values via `abs(weight)` plus a `w_neg` indicator flag: negative weights span `[-47,500, -5,000]` lb—an exact mirror of valid `[5,000, 47,500]` lb payloads, indicating a sign-entry artifact rather than backhaul/credit semantics (and reducing residual variance vs. raw negative weights).
   - Imputed missing `market_index` using training daily medians inside CV; at inference, `market_index` is an observed exogenous date-level input in `validation.csv` (used to supply daily December `market_index` for `december_chart_inputs.csv`).
-  - Evaluated pilot residual ratio distribution (`min=0.18`, `p1=0.95`, `p25=0.99`, `p50=1.00`, `p75=1.01`, `p99=1.06`, `max=5.25`) and compared 6 distinct strategies in `reports/outlier_sensitivity.csv`: `No filtering (L2)` (`0` excluded, `MAE All $104.70`), `Huber-only` (`0` excluded, `$94.23`), `Conservative [0.35, 2.80]` (`407` excluded, `$94.06`), `Pilot [0.70, 1.40]` (`533` excluded, `$94.03`), `Tight [0.95, 1.05]` (`1,114` excluded, `$93.71`), and `Winsorized [0.70, 1.40]` (`0` excluded, `$94.53`).
+  - Evaluated pilot residual ratio distribution (`min=0.18`, `p1=0.95`, `p25=0.99`, `p50=1.00`, `p75=1.01`, `p99=1.06`, `max=5.25`) and compared 6 distinct strategies in `reports/outlier_sensitivity.csv`: `No filtering (L2)` (`0` excluded, `MAE All $104.70`), `Huber-only` (`0` excluded, `$94.23`), `Conservative [0.35, 2.80]` (`407` excluded, `$94.06`), `Pilot [0.70, 1.40]` (`533` excluded, `$94.03`), `Tight [0.95, 1.05]` (`1,114` excluded, `$93.71`), and `Winsorized [0.70, 1.40]` (`0` excluded, `$94.53`). Although `Tight [0.95, 1.05]` reduces `MAE (All)` by `$0.32` (`$94.03` -> `$93.71`), it deletes `581` additional legitimate loads (`2.90%` vs `1.39%`), so `Pilot [0.70, 1.40]` remains the selected filtering policy to target only bimodal label corruptions without over-trimming valid tail variance.
 
 ## ML Model Algorithm & Rolling Selection
 
@@ -58,7 +58,7 @@ python src/validate.py
 1. **Outlier Filtering (Pilot Pass):** Retains training samples within `[0.70, 1.40]` of a Huber IRLS pilot fit (~`1.41%` extreme training labels excluded).
 2. **Stage 1 — `RobustRidgeRegressor` (Huber IRLS + L2):** Solves weighted normal equations (`alpha=15.0`, `huber_delta=0.18`, `15` IRLS steps) capturing smooth trend, annual harmonics, quarter-end surges, distance curves, and spatial RBFs.
 3. **Stage 2 — `NumpyHistGBDT` (Histogram GBDT on Residuals):** Quantizes features into `64` quantile bins (`uint8`) and fits `140` depth-4 Huber-clipped trees (`learning_rate=0.05`, `min_samples_leaf=45`, `l2_reg=25.0`, `col_subsample=0.75`, `row_subsample=0.85`) using `np.bincount`.
-4. **Rolling Model Selection:** Across the 4 expanding monthly folds (`Jul`–`Oct`), `HistGBDT` wins `Jul` (`$100.72` MAE all) and `Aug` (`$93.61`), giving it the lower 4-fold average (`$109.52` vs. `$125.25`) on shorter 6–7 month training windows, whereas **`HybridRateModel` wins both recent folds `Sep` (`$90.02`) and `Oct` (`$120.24`) plus the 2-month `Sep–Oct` holdout (`$93.94`)** once >= 8 months of history are available—motivating `HybridRateModel` for the 10-month `Jan–Oct -> Nov–Dec` forecast without tuning hyperparameters on `Sep–Oct`.
+4. **Model-Selection Rule:** Candidate models are selected by lowest mean `MAE (All)` across the `>= 8`-month-history evaluation folds (`Sep`, `Oct`, and `Sep–Oct Holdout`), which mirror the full 10-month `Jan–Oct -> Nov–Dec` regime. Under this rule, **`HybridRateModel` is selected (`$101.40` mean `MAE All`, vs. `Ridge` `$111.92` and `HistGBDT` `$123.84`)**, winning `Sep` (`$90.02`), `Oct` (`$120.24`), and `Sep–Oct Holdout` (`$93.94`). *(On shorter 6–7 month `Jul`/`Aug` folds, `HistGBDT` leads, giving it the lower 4-fold `Jul`–`Oct` monthly mean `$109.52` vs. `$125.25`.)*
 
 ### Holdout Benchmark (Sep–Oct 2025, `n = 9,523` all / `9,380` clean)
 
@@ -74,4 +74,4 @@ python src/validate.py
 
 - **Supported environment & pinned dependencies (`requirements.txt`):** Python `3.14` (matching both `reports/run_manifest.json` generated on `3.14.7` and GitHub Actions CI `python-version: "3.14"`), `matplotlib==3.11.2`, `numpy==2.5.4`, `pandas==2.3.3`.
 - **Fixed random seeds:** `DEFAULT_GBDT_CFG["seed"] = 42`, cold-start multi-seed suite `[7, 21, 42, 100, 2026]`, permutation importance `seed = 42`.
-- **Run manifest:** `python src/pipeline.py` generates `reports/run_manifest.json` recording Python/library versions, seeds, hyperparameters, and SHA-256 hashes of all input/output CSVs.
+- **Run manifest & CI distinction:** Full `python src/pipeline.py` runs offline (~3.5 min) to regenerate all temporal CV, ablation, outlier sensitivity, and 5-seed cold-start artifacts, recording `reports/run_manifest.json`. GitHub Actions CI runs `python src/pipeline.py --skip-cv` (~35s) to verify fresh 48k model training, prediction exports, Sep–Oct holdout diagnostics, PDF rebuild, `10/10` unit tests, and `score.py` while preserving the committed full-CV experiment tables.

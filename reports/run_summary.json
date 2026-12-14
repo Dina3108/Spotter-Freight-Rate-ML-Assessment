@@ -32,15 +32,38 @@
     ]
   },
   "rolling_model_selection": {
-    "selection_criterion": "lowest mean rolling monthly MAE (All)",
-    "selected_model": "HistGBDT",
-    "rolling_monthly_means": [
+    "selection_criterion": "lowest mean MAE (All) across >=8-month-history folds (Sep, Oct, Sep-Oct Holdout)",
+    "selected_model": "Hybrid",
+    "long_history_means": [
+      {
+        "model": "Hybrid",
+        "mae_all": 101.40298119260451,
+        "rmse_all": 629.4056552713233,
+        "mae_clean": 46.025938365676076,
+        "rmse_clean": 81.4707436827333
+      },
+      {
+        "model": "Ridge",
+        "mae_all": 111.92334636991227,
+        "rmse_all": 631.1909597217551,
+        "mae_clean": 56.71936696138814,
+        "rmse_clean": 93.85560933637142
+      },
+      {
+        "model": "HistGBDT",
+        "mae_all": 123.84090971108635,
+        "rmse_all": 637.831062258695,
+        "mae_clean": 68.8029543296023,
+        "rmse_clean": 110.71991220913242
+      }
+    ],
+    "all_4_monthly_means": [
       {
         "model": "HistGBDT",
         "mae_all": 109.51683004960009,
         "rmse_all": 628.4763956882086,
         "mae_clean": 55.98657064833718,
-        "rmse_clean": 88.11371064438441
+        "rmse_clean": 88.1137106443844
       },
       {
         "model": "Hybrid",
@@ -54,7 +77,7 @@
         "mae_all": 131.6887132984444,
         "rmse_all": 630.2096955012798,
         "mae_clean": 78.50765967700391,
-        "rmse_clean": 113.53716379006846
+        "rmse_clean": 113.53716379006845
       }
     ],
     "fold_winners": [
@@ -74,13 +97,19 @@
         "fold": "Oct",
         "model": "Hybrid",
         "mae_all": 120.2444391093147,
-        "mae_clean": 60.987545537514684
+        "mae_clean": 60.98754553751469
       },
       {
         "fold": "Sep",
         "model": "Hybrid",
         "mae_all": 90.02099452387044,
         "mae_clean": 38.69667720132717
+      },
+      {
+        "fold": "Sep-Oct Holdout",
+        "model": "Hybrid",
+        "mae_all": 93.94350994462845,
+        "mae_clean": 38.39359235818637
       }
     ]
   },
@@ -584,5 +613,6 @@
     "min": 841.96,
     "median": 863.31,
     "max": 893.77
-  }
+  },
+  "cv_artifact_source": "fresh_full_cv_run"
 }

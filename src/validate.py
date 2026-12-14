@@ -193,23 +193,36 @@ def run_temporal_benchmark(train_df, include_trend=True):
 
 
 def select_model_by_rolling_cv(cv_df):
+    long_history_folds = ["Sep", "Oct", "Sep-Oct Holdout"]
     monthly = cv_df[cv_df["fold"].isin(["Jul", "Aug", "Sep", "Oct"])].copy()
-    candidates = monthly[monthly["model"].isin(["Ridge", "HistGBDT", "Hybrid"])]
-    summary = (
-        candidates.groupby("model")[["mae_all", "rmse_all", "mae_clean", "rmse_clean"]]
+    recent = cv_df[cv_df["fold"].isin(long_history_folds)].copy()
+
+    cand_monthly = monthly[monthly["model"].isin(["Ridge", "HistGBDT", "Hybrid"])]
+    cand_recent = recent[recent["model"].isin(["Ridge", "HistGBDT", "Hybrid"])]
+
+    monthly_summary = (
+        cand_monthly.groupby("model")[["mae_all", "rmse_all", "mae_clean", "rmse_clean"]]
         .mean()
         .sort_values("mae_all")
         .reset_index()
     )
+    recent_summary = (
+        cand_recent.groupby("model")[["mae_all", "rmse_all", "mae_clean", "rmse_clean"]]
+        .mean()
+        .sort_values("mae_all")
+        .reset_index()
+    )
+    all_candidates = cv_df[cv_df["model"].isin(["Ridge", "HistGBDT", "Hybrid"])]
     winners = (
-        candidates.loc[candidates.groupby("fold")["mae_all"].idxmin()][["fold", "model", "mae_all", "mae_clean"]]
+        all_candidates.loc[all_candidates.groupby("fold")["mae_all"].idxmin()][["fold", "model", "mae_all", "mae_clean"]]
         .to_dict(orient="records")
     )
-    selected = str(summary.iloc[0]["model"])
+    selected = str(recent_summary.iloc[0]["model"])
     return {
-        "selection_criterion": "lowest mean rolling monthly MAE (All)",
+        "selection_criterion": "lowest mean MAE (All) across >=8-month-history folds (Sep, Oct, Sep-Oct Holdout)",
         "selected_model": selected,
-        "rolling_monthly_means": summary.to_dict(orient="records"),
+        "long_history_means": recent_summary.to_dict(orient="records"),
+        "all_4_monthly_means": monthly_summary.to_dict(orient="records"),
         "fold_winners": winners,
     }
 

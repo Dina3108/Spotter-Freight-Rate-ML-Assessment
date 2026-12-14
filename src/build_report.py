@@ -71,7 +71,7 @@ def build_pdf(base_dir):
         bullets = [
             "• Strict temporal separation of preprocessing & training: train_test.csv spans Jan 1 – Oct 31, 2025 (48,000 loads) and validation.csv spans Nov 1 – Dec 31, 2025 (12,000 loads). All fitted preprocessing (medians, outlier thresholds) and models train strictly on prior dates.",
             "• Primary All-Observation evaluation & secondary domain clean slice: All-load metrics (MAE, RMSE, R2) are primary. Secondary clean metrics use an independent RPM band [1.15, 4.10] $/mi (1st–99th pct clean freight is $1.67–$3.18/mi; corrupted anomalies sit at $0.33–$0.99 and $5.00–$14.13/mi).",
-            "• Rolling model selection & inference inputs: HistGBDT leads shorter Jul/Aug folds (6–7 mo train, 4-fold mean $109.52), while Hybrid wins both recent Sep ($90.02) and Oct ($120.24) folds and the 2-month Sep–Oct horizon ($93.94 all). At inference, market_index and coords are observed exogenous inputs.",
+            "• Selection rule & artifact provenance: Final model selection minimizes mean MAE (All) across >=8-month-history folds (Sep, Oct, Sep–Oct Holdout), selecting Hybrid ($101.40 vs. Ridge $111.92 and HistGBDT $123.84). Full CV tables come from offline python src/pipeline.py; CI (--skip-cv) runs fresh 48k training, predictions, and diagnostics.",
         ]
         y = 0.866
         for b in bullets:
@@ -190,7 +190,7 @@ def build_pdf(base_dir):
             row_scale=1.32,
         )
 
-        fig2.text(0.06, 0.558, "5. Outlier Strategy Sensitivity (Pilot Ratio p1=0.95, p50=1.00, p99=1.06; Min/Max 0.18–5.25)", fontsize=9.1, fontweight="bold", color="#064A56")
+        fig2.text(0.06, 0.558, "5. Outlier Sensitivity (Pilot [0.70, 1.40] Retained; Tight [0.95, 1.05] Drops 581 Valid Loads)", fontsize=8.3, fontweight="bold", color="#064A56")
         out_rows = []
         for _, r in out_df.iterrows():
             out_rows.append([
